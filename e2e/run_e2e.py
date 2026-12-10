@@ -175,12 +175,12 @@ def browser_flows(tmp):
             expect(page.get_by_text("L'adresse de cet article n'est pas valide.")).to_be_visible()
             step("contenu hostile (HTML, script, javascript:) affiché comme du texte, jamais exécuté, jamais ouvert")
 
-            # actualisation
+            # recherche d'articles (collecte incrémentale)
             page.goto(f"{BASE}/#/feed")
-            page.get_by_role("button", name="Actualiser").click()
-            expect(page.get_by_role("button", name=re.compile("Actualisation…"))).to_be_visible()
+            page.get_by_role("button", name="Recherche d'articles").click()
+            expect(page.get_by_role("button", name=re.compile("Recherche…"))).to_be_visible()
             expect(page.get_by_role("status").filter(has_text="Rien de nouveau")).to_be_visible()
-            step("« Actualiser » : progression puis « Rien de nouveau » (collecte incrémentale)")
+            step("« Recherche d'articles » : progression puis « Rien de nouveau » (collecte incrémentale)")
 
             # adresse restaurée au rechargement
             page.goto(f"{BASE}/#/feed?unread=1&q=trou")
@@ -188,7 +188,21 @@ def browser_flows(tmp):
             expect(page.get_by_role("button", name="Non lus")).to_have_attribute("aria-pressed", "true")
             expect(items).to_have_count(8)
             step("rechargement de la page : filtres restaurés depuis l'adresse")
-            assert page.get_by_role("link", name=re.compile("DISCOVER")).count() == 0
+
+            # DISCOVER, DAILY (Récap) et Réglages (bascule clair/obscur)
+            page.get_by_role("link", name=re.compile("^DISCOVER")).click()
+            expect(page.get_by_role("heading", level=1, name="DISCOVER")).to_be_visible()
+            page.get_by_role("link", name=re.compile("^DAILY")).click()
+            expect(page.get_by_role("heading", level=1, name="DAILY")).to_be_visible()
+            page.get_by_role("button", name="Récap").click()
+            expect(page.get_by_text("Aucun article retenu pour DAILY aujourd'hui.")).to_be_visible()
+            page.get_by_role("link", name="Réglages et profil").click()
+            expect(page.get_by_role("heading", level=1, name="Réglages et profil éditorial")).to_be_visible()
+            page.get_by_role("button", name="Passer en mode obscur").click()
+            assert page.evaluate("document.documentElement.dataset.theme") == "dark"
+            page.get_by_role("button", name="Passer en mode clair").click()
+            assert page.evaluate("document.documentElement.dataset.theme") == "light"
+            step("DISCOVER, DAILY (Récap) et Réglages (mode clair/obscur) fonctionnels")
         except Exception:
             page.screenshot(path=SHOTS / "FAIL-desktop.png")
             print("URL au moment de l'échec :", page.url)

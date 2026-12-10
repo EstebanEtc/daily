@@ -58,6 +58,7 @@ def _collect_source(
         max_retries=collector["max_retries"],
         backoff_seconds=collector["retry_backoff_seconds"],
         sleep=sleep,
+        allow_private_urls=bool(collector.get("allow_private_urls", False)),
     )
     report = SourceReport(
         source_id=source["id"], name=source["name"], status=result.status,

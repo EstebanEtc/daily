@@ -60,6 +60,7 @@ def fetch_feed(
     max_retries: int = 2,
     backoff_seconds: float = 2.0,
     sleep: Callable[[float], None] = time.sleep,
+    allow_private_urls: bool = False,
 ) -> FetchResult:
     """Télécharge un flux. Ne lève jamais d'exception : toute erreur devient un ``FetchResult``.
 
@@ -67,7 +68,7 @@ def fetch_feed(
     - Réessaie (max_retries fois) sur délai dépassé, erreur réseau, 429 et 5xx.
     - N'insiste pas sur les autres erreurs (404, 403...) : une nouvelle tentative n'y changerait rien.
     """
-    if not is_public_url(url):
+    if not allow_private_urls and not is_public_url(url):
         return FetchResult("error", error="adresse locale ou privée refusée", duration_ms=0)
 
     headers = {}
@@ -88,7 +89,7 @@ def fetch_feed(
             sleep(backoff_seconds * attempt)
         try:
             with client.stream("GET", url, headers=headers) as response:
-                if not is_public_url(str(response.url)):
+                if not allow_private_urls and not is_public_url(str(response.url)):
                     return FetchResult("error", error="redirection vers une adresse locale ou privée refusée", duration_ms=elapsed_ms())
                 code = response.status_code
                 if code == 304:

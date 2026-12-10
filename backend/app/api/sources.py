@@ -38,11 +38,11 @@ def _get(db: sqlite3.Connection, source_id: int) -> dict:
     return _row_to_out(row, unread_by_source(db))
 
 
-def _validate_http_url(url: str) -> str:
+def _validate_http_url(url: str, *, allow_private: bool = False) -> str:
     parts = urlsplit(url)
     if parts.scheme.lower() not in ("http", "https") or not parts.hostname:
         raise HTTPException(422, "l'adresse doit commencer par http:// ou https://")
-    if not is_public_url(url):
+    if not allow_private and not is_public_url(url):
         raise HTTPException(422, "l'adresse doit être une URL http(s) publique")
     return url
 
@@ -60,12 +60,14 @@ def list_sources(db: DB, include_archived: bool = False) -> list[dict]:
     return [_row_to_out(row, unread) for row in rows]
 
 
-def _load_feed(client: httpx.Client, url: str, max_articles: int) -> tuple[str, str | None, ParsedFeed]:
+def _load_feed(
+    client: httpx.Client, url: str, max_articles: int, *, allow_private: bool = False
+) -> tuple[str, str | None, ParsedFeed]:
     """Télécharge et analyse ``url``. Si c'est une page web qui annonce un flux, utilise ce flux.
 
     Retourne ``(adresse du flux, page d'origine si découvert, flux analysé)``.
     """
-    result = fetch_feed(client, url, max_retries=1, backoff_seconds=1)
+    result = fetch_feed(client, url, max_retries=1, backoff_seconds=1, allow_private_urls=allow_private)
     if result.status != "ok":
         raise HTTPException(502, f"adresse inaccessible : {result.error}")
     try:
@@ -73,7 +75,7 @@ def _load_feed(client: httpx.Client, url: str, max_articles: int) -> tuple[str, 
     except FeedParseError as error:
         candidates = discover_feed_urls(result.content, url)
         for candidate in candidates[:3]:
-            found = fetch_feed(client, candidate, max_retries=1, backoff_seconds=1)
+            found = fetch_feed(client, candidate, max_retries=1, backoff_seconds=1, allow_private_urls=allow_private)
             if found.status == "ok":
                 try:
                     return candidate, url, parse_feed(found.content, None, max_articles)
@@ -86,11 +88,13 @@ def _load_feed(client: httpx.Client, url: str, max_articles: int) -> tuple[str, 
 @router.post("/preview", response_model=PreviewOut, summary="Aperçu d'un flux avant de l'ajouter (n'écrit rien)")
 def preview(body: PreviewRequest, request: Request, db: DB) -> dict:
     """Accepte l'adresse d'un flux, ou celle d'un site : l'adresse du flux est alors recherchée dans la page."""
-    url = _validate_http_url(body.url)
+    collector_cfg = request.app.state.settings["collector"]
+    allow_private = bool(collector_cfg.get("allow_private_urls", False))
+    url = _validate_http_url(body.url, allow_private=allow_private)
     client = request.app.state.http_client_factory()
     try:
         feed_url, discovered_from, parsed = _load_feed(
-            client, url, request.app.state.settings["collector"]["max_articles_per_feed"]
+            client, url, collector_cfg["max_articles_per_feed"], allow_private=allow_private
         )
     finally:
         client.close()
@@ -112,8 +116,9 @@ def preview(body: PreviewRequest, request: Request, db: DB) -> dict:
 
 
 @router.post("", response_model=SourceOut, status_code=201, summary="Ajouter une source")
-def create_source(body: SourceCreate, db: DB) -> dict:
-    _validate_http_url(body.feed_url)
+def create_source(body: SourceCreate, request: Request, db: DB) -> dict:
+    allow_private = bool(request.app.state.settings["collector"].get("allow_private_urls", False))
+    _validate_http_url(body.feed_url, allow_private=allow_private)
     _require_folder(db, body.folder_id)
     try:
         source_id = db.execute(
