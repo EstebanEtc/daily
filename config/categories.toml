@@ -1,0 +1,109 @@
+# Thèmes fins attribués par l'IA. Chacun est relié à une rubrique DAILY (ou aucune).
+# Rubriques : world | physics_mathematics | scientific_breakthroughs | something_different
+# Règle de partage « climat » : politique/négociations/économie du climat => climate_policy
+# (WORLD) ; résultat de recherche sur le climat ou la Terre => earth_climate_science.
+
+[[categories]]
+key = "geopolitics_diplomacy"
+label = "Géopolitique et diplomatie"
+daily_section = "world"
+
+[[categories]]
+key = "international_politics"
+label = "Politique internationale"
+daily_section = "world"
+
+[[categories]]
+key = "conflicts_defense"
+label = "Conflits et défense"
+daily_section = "world"
+
+[[categories]]
+key = "economy"
+label = "Économie"
+daily_section = "world"
+
+[[categories]]
+key = "society"
+label = "Société"
+daily_section = "world"
+
+[[categories]]
+key = "technology"
+label = "Technologie"
+daily_section = "world"
+
+[[categories]]
+key = "climate_policy"
+label = "Environnement et politique climatique"
+daily_section = "world"
+
+[[categories]]
+key = "quantum_physics"
+label = "Physique quantique"
+daily_section = "physics_mathematics"
+
+[[categories]]
+key = "particle_nuclear_physics"
+label = "Physique des particules et nucléaire"
+daily_section = "physics_mathematics"
+
+[[categories]]
+key = "astrophysics_cosmology"
+label = "Astrophysique et cosmologie"
+daily_section = "physics_mathematics"
+
+[[categories]]
+key = "theoretical_physics"
+label = "Physique théorique et mathématique"
+daily_section = "physics_mathematics"
+
+[[categories]]
+key = "classical_physics"
+label = "Mécanique, électromagnétisme, thermodynamique"
+daily_section = "physics_mathematics"
+
+[[categories]]
+key = "mathematics"
+label = "Mathématiques"
+daily_section = "physics_mathematics"
+
+[[categories]]
+key = "life_sciences_medicine"
+label = "Biologie et médecine"
+daily_section = "scientific_breakthroughs"
+
+[[categories]]
+key = "chemistry_materials"
+label = "Chimie et matériaux"
+daily_section = "scientific_breakthroughs"
+
+[[categories]]
+key = "earth_climate_science"
+label = "Géosciences et science du climat"
+daily_section = "scientific_breakthroughs"
+
+[[categories]]
+key = "engineering"
+label = "Ingénierie"
+daily_section = "scientific_breakthroughs"
+
+[[categories]]
+key = "archaeology_history"
+label = "Archéologie et histoire"
+daily_section = "something_different"
+
+[[categories]]
+key = "culture_curiosities"
+label = "Culture et découvertes insolites"
+daily_section = "something_different"
+
+[[categories]]
+key = "natural_phenomena"
+label = "Phénomènes naturels"
+daily_section = "something_different"
+
+[[categories]]
+key = "other"
+label = "Autre (hors centres d'intérêt)"
+# pas de rubrique DAILY

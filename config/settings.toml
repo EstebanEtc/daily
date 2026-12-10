@@ -1,0 +1,71 @@
+# Réglages par défaut de DAILY. Vos réglages personnels : config/settings.local.toml
+# (ignoré par git), fusionné par-dessus ce fichier.
+
+[paths]
+database = "data/daily.db"          # relatif à la racine du projet
+archive_dir = "data/archive"        # copie locale des journaux générés
+frontend_dist = "frontend/dist"     # interface compilée (python scripts/build_frontend.py)
+
+[export]
+# Dossier d'export iCloud Drive. VIDE tant que non configuré (phase 6).
+# Exemple : "~/Library/Mobile Documents/com~apple~CloudDocs/DAILY"
+icloud_dir = ""
+
+[server]
+host = "127.0.0.1"                  # ne jamais exposer sur le réseau
+port = 8000
+
+[collector]
+user_agent = "DAILY/0.1 (lecteur RSS personnel)"
+request_timeout_seconds = 20
+max_articles_per_feed = 100
+max_retries = 2                     # nouvelles tentatives sur erreur réseau ou 5xx/429
+retry_backoff_seconds = 2           # attente avant chaque nouvelle tentative (x numéro)
+
+[ollama]
+host = "http://127.0.0.1:11434"
+model = "gemma4:e4b"                # retenu à l'issue de la phase 2b (2 s/article, JSON fiable)
+temperature = 0
+num_ctx = 4096                      # contexte explicite (sinon troncature silencieuse possible)
+keep_alive = "10m"
+request_timeout_seconds = 120
+max_attempts = 3                    # 1 appel + 2 corrections si la réponse est invalide
+num_predict = 400                   # longueur maximale de la réponse (évite les dérives)
+
+[selection]
+# Valeurs PROVISOIRES, à calibrer en phase 4 sur vos articles.
+relevance_min_for_discover = 7      # score de pertinence minimal pour DISCOVER
+importance_min_for_daily = 7        # score d'importance minimal pour DAILY
+
+[ai]
+prompt = "evaluate_v0"              # config/prompts/<nom>.md : toute modification du texte invalide les évaluations
+profile = "config/profile.md"       # vos centres d'intérêt : toute modification invalide les évaluations
+scale_max = 10                      # échelle des scores (0 à 10)
+max_articles_per_run = 300          # plafond par évaluation, du plus récent au plus ancien ; la suite reprend au passage suivant
+max_failed_attempts = 3             # un article qui échoue autant de fois n'est plus réessayé (tant que rien ne change)
+max_consecutive_errors = 3          # Ollama ne répond plus : l'évaluation s'arrête au lieu de s'enliser
+
+[prefilter]
+freshness_days = 7                  # seuls les articles de cette période sont évalués automatiquement
+# Titres écartés AVANT le modèle (comparaison sans accents ni casse, par mots entiers). « ^ » = au début du titre.
+# Un article écarté reste dans FEED, avec la raison visible. Retirez une ligne pour ne plus écarter ce type d'article.
+reject_title_patterns = [
+    "quiz", "podcast", "newsletter", "webinar", "webinaire", "job offer", "offre d'emploi", "horoscope",
+    "crossword", "mots croisés", "morning briefing", "live blog", "live updates", "as it happened", "^live",
+]
+
+[calibration]
+daily_target_per_day = 12           # nombre d'articles DAILY visé par jour (guide le seuil d'importance)
+
+[daily]
+# Cibles indicatives : plafonds souples, jamais de minimum imposé.
+max_world = 10
+max_physics_mathematics = 5
+max_scientific_breakthroughs = 3
+max_something_different = 1
+
+[dedup]
+title_min_words = 4                 # un titre plus court n'est jamais utilisé pour regrouper
+title_window_hours = 72             # écart de parution maximal entre deux articles du même sujet
+title_similarity_threshold = 0.85   # phase 4 : similarité de titres (0-1)
+daily_repeat_window_days = 7        # un sujet déjà publié dans DAILY ne revient pas avant N jours
