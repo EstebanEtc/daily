@@ -30,20 +30,23 @@ interface SettingsForm {
   icloud_dir: string;
   ollama_model: string;
   available_models: string[];
+  supports_ollama_model: boolean;
 }
 
 function toForm(settings: SettingsOut): SettingsForm {
+  const supportsOllamaModel = typeof settings.ollama_model === "string";
   return {
-    profile: settings.profile,
-    relevance_min_for_discover: String(settings.relevance_min_for_discover),
-    importance_min_for_daily: String(settings.importance_min_for_daily),
-    max_world: String(settings.max_world),
-    max_physics_mathematics: String(settings.max_physics_mathematics),
-    max_scientific_breakthroughs: String(settings.max_scientific_breakthroughs),
-    max_something_different: String(settings.max_something_different),
-    icloud_dir: settings.icloud_dir,
-    ollama_model: settings.ollama_model,
-    available_models: settings.available_models,
+    profile: settings.profile ?? "",
+    relevance_min_for_discover: String(settings.relevance_min_for_discover ?? 7),
+    importance_min_for_daily: String(settings.importance_min_for_daily ?? 7),
+    max_world: String(settings.max_world ?? 10),
+    max_physics_mathematics: String(settings.max_physics_mathematics ?? 5),
+    max_scientific_breakthroughs: String(settings.max_scientific_breakthroughs ?? 3),
+    max_something_different: String(settings.max_something_different ?? 1),
+    icloud_dir: settings.icloud_dir ?? "",
+    ollama_model: supportsOllamaModel ? settings.ollama_model : "",
+    available_models: Array.isArray(settings.available_models) ? settings.available_models : [],
+    supports_ollama_model: supportsOllamaModel,
   };
 }
 
@@ -138,6 +141,11 @@ export function SettingsPage({ theme, onToggleTheme, notify, onSaved }: Settings
       parsed[key] = result;
     }
 
+    if (form.supports_ollama_model && !form.ollama_model.trim()) {
+      notify("Ollama model cannot be empty.", "error");
+      return;
+    }
+
     const payload: SettingsPut = {
       profile: form.profile,
       relevance_min_for_discover: parsed.relevance_min_for_discover!,
@@ -147,7 +155,7 @@ export function SettingsPage({ theme, onToggleTheme, notify, onSaved }: Settings
       max_scientific_breakthroughs: parsed.max_scientific_breakthroughs!,
       max_something_different: parsed.max_something_different!,
       icloud_dir: form.icloud_dir,
-      ollama_model: form.ollama_model.trim(),
+      ...(form.supports_ollama_model ? { ollama_model: form.ollama_model.trim() } : {}),
     };
 
     setSaving(true);
@@ -303,7 +311,11 @@ export function SettingsPage({ theme, onToggleTheme, notify, onSaved }: Settings
 
           <section className="panel">
             <h2>Local AI model (Ollama)</h2>
-            {form.available_models.length > 0 ? (
+            {!form.supports_ollama_model ? (
+              <p className="meta">
+                Restart the DAILY server to enable changing the Ollama model from Settings.
+              </p>
+            ) : form.available_models.length > 0 ? (
               <label className="icloud-field">
                 <span>Model</span>
                 <select

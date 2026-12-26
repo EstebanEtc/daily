@@ -1193,6 +1193,30 @@ describe("Settings, profile, and FEED status filter", () => {
     expect(input).toHaveValue("gemma4:e4b");
   });
 
+  it("handles a legacy settings response without Ollama model fields without crashing", async () => {
+    const { api, user } = setup((fake) => {
+      const legacy = { ...(fake.settingsData as unknown as Record<string, unknown>) };
+      delete legacy.ollama_model;
+      delete legacy.available_models;
+      fake.settingsData = legacy as unknown as typeof fake.settingsData;
+    });
+    await user.click(sidebarLink(/Settings/));
+
+    expect(await screen.findByText("Restart the DAILY server to enable changing the Ollama model from Settings.")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Ollama model")).toBeNull();
+
+    const threshold = screen.getByLabelText("DISCOVER threshold");
+    await user.clear(threshold);
+    await user.type(threshold, "9");
+    await user.click(screen.getByRole("button", { name: "Save settings" }));
+
+    await waitFor(() => expect(api.callsTo("PUT", /^\/api\/settings$/)).toHaveLength(1));
+    const body = api.callsTo("PUT", /^\/api\/settings$/)[0]!.body as Record<string, unknown>;
+    expect(body.relevance_min_for_discover).toBe(9);
+    expect("ollama_model" in body).toBe(false);
+    expect(await screen.findByText(/Settings and editorial profile saved/)).toBeInTheDocument();
+  });
+
   it("toggles between light mode and dark mode in Settings", async () => {
     window.localStorage.removeItem("daily-theme");
     delete document.documentElement.dataset.theme;
