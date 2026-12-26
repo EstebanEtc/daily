@@ -11,6 +11,17 @@ Personal RSS aggregator that runs entirely locally: **FEED** (all articles), **D
 
 Technical documentation: [ARCHITECTURE.md](ARCHITECTURE.md)
 
+## Screenshots
+
+**DAILY briefing (dark mode)**
+![DAILY morning briefing in dark mode](screenshots/daily-dark.png)
+
+**Manage sources (light mode)**
+![Manage RSS sources in light mode](screenshots/sources-light.png)
+
+**Settings & local AI model (dark mode)**
+![Settings, editorial profile, and Ollama model selector](screenshots/settings-dark.png)
+
 ## Installation & quick start
 
 Prerequisites:
