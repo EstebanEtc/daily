@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import plistlib
 import sys
+from datetime import datetime, timedelta, timezone
+from email.utils import format_datetime
 from pathlib import Path
 
 import pytest
@@ -103,8 +105,9 @@ def test_daily_job_runs_collect_evaluate_daily_and_icloud_and_tolerates_ollama_d
     conn.commit()
     conn.close()
 
+    recent_pub = format_datetime(datetime.now(timezone.utc) - timedelta(hours=1), usegmt=True)
     feed_xml = rss(
-        [{"title": "Accord majeur à Genève", "link": "https://q.org/1", "pub": "Tue, 08 Dec 2026 05:00:00 GMT"}],
+        [{"title": "Accord majeur à Genève", "link": "https://q.org/1", "pub": recent_pub}],
         title="Quanta",
     )
     client, _ = make_client({"https://q.org/feed": ok(feed_xml)})

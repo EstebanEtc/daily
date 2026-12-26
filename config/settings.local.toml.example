@@ -1,0 +1,25 @@
+# Modèle de réglages personnels pour DAILY.
+# Copiez ce fichier vers config/settings.local.toml (ignoré par git) et ne gardez
+# que les valeurs que vous souhaitez modifier par rapport à config/settings.toml.
+
+[ollama]
+# Tout modèle Ollama prenant en charge la sortie JSON structurée fonctionne.
+# Exemples testés : "gemma4:e4b" (par défaut, rapide), "qwen2.5:7b", "qwen3:8b".
+model = "gemma4:e4b"
+
+[selection]
+# Seuils minimaux (sur 10) pour entrer dans DISCOVER et dans le briefing DAILY.
+relevance_min_for_discover = 7
+importance_min_for_daily = 7
+
+[daily]
+# Plafonds souples par rubrique (aucun minimum imposé).
+max_world = 10
+max_physics_mathematics = 5
+max_scientific_breakthroughs = 3
+max_something_different = 1
+
+[export]
+# Dossier cible pour la synchronisation automatique des journaux HTML (ex. iCloud Drive).
+# Laissez vide pour désactiver l'export.
+icloud_dir = "~/Library/Mobile Documents/com~apple~CloudDocs/DAILY"

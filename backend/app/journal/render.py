@@ -1,6 +1,6 @@
 """Génération du journal HTML DAILY autonome (sans JavaScript) et de l'index des archives.
 
-Contraintes (CLAUDE.md) :
+Contraintes :
   * Zéro JavaScript (aperçu iOS « Fichiers » et lecture hors ligne fiables).
   * CSS inline, mobile d'abord, mode clair/sombre.
   * Navigation par ancres entre les 4 rubriques, liens relatifs pour l'index des archives.

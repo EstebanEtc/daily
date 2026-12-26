@@ -34,7 +34,7 @@ développement Vite n'est utilisé que pendant le développement.
 
 ```
 daily/
-├── README.md · ARCHITECTURE.md · CLAUDE.md · pyproject.toml · requirements-dev.txt
+├── README.md · ARCHITECTURE.md · LICENSE · pyproject.toml · requirements-dev.txt
 ├── config/
 │   ├── settings.toml            # réglages par défaut (versionné)
 │   ├── settings.local.toml      # vos réglages (ignoré par git) : chemin iCloud, modèle...
