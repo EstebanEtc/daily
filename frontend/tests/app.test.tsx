@@ -320,6 +320,32 @@ describe("filters, search, pagination", () => {
     expect(lastArticlesCall(api).query.get("source_id")).toBeNull();
     expect(await screen.findByRole("heading", { level: 1, name: "Science" })).toBeInTheDocument();
   });
+
+  it('"Clear filters" on FEED resets search, unread, favorites, period, and category', async () => {
+    const { api, user } = setup((fake) => {
+      fake.evaluations[1] = evaluated(true, { categoryKey: "quantum_physics", categoryLabel: "Quantum physics" });
+    });
+    await item(/Article 1\b/);
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
+
+    await user.type(screen.getByRole("searchbox", { name: "Search articles" }), "Article");
+    await user.click(screen.getByRole("button", { name: "Unread" }));
+    await user.click(screen.getByRole("button", { name: "Favorites" }));
+    await user.selectOptions(screen.getByLabelText("Period"), "7d");
+    await user.selectOptions(screen.getByLabelText("Category"), "quantum_physics");
+
+    const clear = await screen.findByRole("button", { name: "Clear filters" });
+    await user.click(clear);
+
+    expect(screen.getByRole("searchbox", { name: "Search articles" })).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Unread" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Favorites" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByLabelText("Period")).toHaveValue("");
+    expect(screen.getByLabelText("Category")).toHaveValue("");
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
+    await waitFor(() => expect(lastArticlesCall(api).query.get("category")).toBeNull());
+    expect(window.location.hash).toBe("#/feed");
+  });
 });
 
 // ================================================================== mark all as read
@@ -331,7 +357,22 @@ describe("mark all as read", () => {
     await item(/Article 1\b/);
     await user.click(screen.getByRole("button", { name: "Mark all as read" }));
     expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining("ALL sources"));
+    expect(window.confirm).not.toHaveBeenCalledWith(expect.stringContaining("(ignores active filters)"));
     expect(api.callsTo("POST", /mark-read/)).toHaveLength(0);
+  });
+
+  it("warns that active content filters are ignored when marking all as read", async () => {
+    vi.mocked(window.confirm).mockReturnValue(false);
+    const { user } = setup(undefined, "#/feed?favorites=1");
+    await screen.findByText("No articles match these filters.");
+    await user.click(screen.getByRole("button", { name: "Mark all as read" }));
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining("(ignores active filters)"));
+
+    vi.mocked(window.confirm).mockClear();
+    await user.type(screen.getByRole("searchbox", { name: "Search articles" }), "quantum");
+    await waitFor(() => expect(window.location.hash).toContain("q=quantum"));
+    await user.click(screen.getByRole("button", { name: "Mark all as read" }));
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining("(ignores active filters)"));
   });
 
   it("scopes to the displayed source, notifies, and reloads the list", async () => {
@@ -401,6 +442,38 @@ describe("Fetch articles", () => {
     await user.click(screen.getByRole("button", { name: "Fetch articles" }));
     expect(await screen.findByText("Database locked")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Fetch articles" })).toBeEnabled();     // user can retry
+  });
+
+  it("auto-attaches to an active run returned by GET /api/runs/latest on mount", async () => {
+    const { api, user } = setup((fake) => {
+      fake.collect.polls = 50;
+      fake.latestRun = {
+        id: 42,
+        status: "running",
+        stage: "collect",
+        triggered_by: "manual",
+        started_at: new Date().toISOString(),
+        finished_at: null,
+        feeds_total: 2,
+        feeds_done: 1,
+        feeds_failed: 0,
+        articles_new: 0,
+        articles_to_evaluate: 0,
+        articles_evaluated: 0,
+        articles_relevant: 0,
+        ollama_model: null,
+        error: null,
+        note: null,
+        sources: [],
+      };
+    });
+
+    expect(await screen.findByRole("button", { name: /Fetching… 1\/2/ })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: "Cancel current run" })).toBeInTheDocument();
+    expect(api.callsTo("POST", /runs\/collect/)).toHaveLength(0);
+
+    await user.click(screen.getByRole("button", { name: "Cancel current run" }));
+    await waitFor(() => expect(api.callsTo("POST", /runs\/42\/cancel/)).toHaveLength(1));
   });
 });
 
@@ -653,6 +726,24 @@ describe('"Manage sources" page', () => {
     expect(urlText.tagName).toBe("SPAN");
     expect(urlText.closest("a")).toBeNull();
   });
+
+  it("exports and imports OPML files", async () => {
+    const { api, user } = setup();
+    await openSources(user);
+
+    const exportLink = screen.getByRole("link", { name: "Export OPML" });
+    expect(exportLink).toHaveAttribute("href", "/api/sources/opml");
+    expect(exportLink).toHaveAttribute("download", "daily-sources.opml");
+
+    const xml = '<opml version="2.0"><body><outline text="Science"/></body></opml>';
+    const file = new File([xml], "feeds.opml", { type: "text/xml" });
+    const input = screen.getByLabelText("Import OPML file");
+    await user.upload(input, file);
+
+    await waitFor(() => expect(api.callsTo("POST", /^\/api\/sources\/opml$/)).toHaveLength(1));
+    expect(api.callsTo("POST", /^\/api\/sources\/opml$/)[0]!.body).toEqual({ xml });
+    expect(await screen.findByText("OPML imported: 2 added, 1 skipped, 1 folder(s) created.")).toBeInTheDocument();
+  });
 });
 
 describe("adding a source", () => {
@@ -872,6 +963,36 @@ describe("DISCOVER, FEED category, and manual overrides", () => {
     expect(await item(/Article 2\b/)).toBeInTheDocument();
   });
 
+  it('"Clear filters" on DISCOVER resets all active filters', async () => {
+    const { user } = setup((fake) => {
+      fake.evaluations[1] = evaluated(true, { categoryKey: "quantum_physics", categoryLabel: "Quantum physics", day: "2026-11-22" });
+      fake.evaluations[2] = evaluated(true, { categoryKey: "geopolitics_diplomacy", categoryLabel: "Geopolitics & diplomacy", day: "2026-11-21" });
+    });
+
+    await user.click(sidebarLink(/^DISCOVER/));
+    await waitFor(() => expect(within(articleList()).getAllByRole("listitem")).toHaveLength(2));
+
+    await user.click(within(screen.getByRole("group", { name: "Topics" })).getByRole("button", { name: /Quantum physics/ }));
+    await user.type(screen.getByRole("searchbox", { name: "Search in DISCOVER" }), "Article");
+    await user.click(screen.getByRole("button", { name: "Unread" }));
+    await user.click(screen.getByRole("button", { name: "Favorites" }));
+    await user.selectOptions(screen.getByLabelText("Period"), "7d");
+    await user.selectOptions(screen.getByLabelText("Source"), "1");
+    await user.selectOptions(screen.getByLabelText("Selection date"), "2026-11-22");
+
+    await user.click(await screen.findByRole("button", { name: "Clear filters" }));
+
+    expect(screen.getByRole("searchbox", { name: "Search in DISCOVER" })).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Unread" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Favorites" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByLabelText("Period")).toHaveValue("");
+    expect(screen.getByLabelText("Source")).toHaveValue("");
+    expect(screen.getByLabelText("Selection date")).toHaveValue("");
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
+    expect(window.location.hash).toBe("#/discover");
+    await waitFor(() => expect(within(articleList()).getAllByRole("listitem")).toHaveLength(2));
+  });
+
   it('shows "Why this article?", applies and reverts a manual override, and re-evaluates', async () => {
     const { api, user } = setup((fake) => {
       fake.evaluations[1] = evaluated(false, { categoryKey: "other", categoryLabel: "Other (off-topic)", reason: "Off topic." });
@@ -1023,8 +1144,10 @@ describe("Settings, profile, and FEED status filter", () => {
     const { api, user } = setup();
     await user.click(sidebarLink(/Settings/));
     expect(await screen.findByRole("heading", { level: 1, name: "Settings & Editorial Profile" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 2, name: "Export folder (iCloud, Dropbox, Syncthing…)" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Export folder")).toHaveValue("");
 
-    const editor = await screen.findByLabelText("Editorial profile");
+    const editor = screen.getByLabelText("Editorial profile");
     await user.clear(editor);
     await user.type(editor, "New profile");
     const threshold = screen.getByLabelText("DISCOVER threshold");
@@ -1037,6 +1160,37 @@ describe("Settings, profile, and FEED status filter", () => {
       relevance_min_for_discover: 8,
     }));
     expect(await screen.findByText(/Settings and editorial profile saved/)).toBeInTheDocument();
+  });
+
+  it("lets the user pick an Ollama model, warns about unsaved changes, and clears the warning on save", async () => {
+    const { api, user } = setup();
+    await user.click(sidebarLink(/Settings/));
+
+    const select = await screen.findByLabelText("Ollama model");
+    expect(select.tagName).toBe("SELECT");
+    expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual(["gemma4:e4b", "qwen3:8b"]);
+    expect(screen.queryByText("Unsaved changes")).toBeNull();
+
+    await user.selectOptions(select, "qwen3:8b");
+    expect(await screen.findByText("Unsaved changes")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Save settings" }));
+    await waitFor(() => expect(api.callsTo("PUT", /^\/api\/settings$/)[0]!.body).toMatchObject({
+      ollama_model: "qwen3:8b",
+    }));
+    await waitFor(() => expect(screen.queryByText("Unsaved changes")).toBeNull());
+  });
+
+  it("falls back to a text input for Ollama model when no models are available", async () => {
+    const { user } = setup((fake) => {
+      fake.settingsData.available_models = [];
+    });
+    await user.click(sidebarLink(/Settings/));
+
+    const input = await screen.findByLabelText("Ollama model");
+    expect(input.tagName).toBe("INPUT");
+    expect(input).toHaveAttribute("type", "text");
+    expect(input).toHaveValue("gemma4:e4b");
   });
 
   it("toggles between light mode and dark mode in Settings", async () => {

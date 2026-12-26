@@ -1,4 +1,4 @@
-"""Settings routes: read and update editorial profile, selection thresholds, and iCloud export."""
+"""Settings routes: read and update editorial profile, selection thresholds, Ollama model, and export folder."""
 from __future__ import annotations
 
 from contextlib import suppress
@@ -25,6 +25,21 @@ def _profile_path(request: Request) -> Path:
     return resolve_path(settings["ai"]["profile"])
 
 
+def _available_models(request: Request) -> list[str]:
+    factory = getattr(request.app.state, "llm_provider_factory", None)
+    if factory is None:
+        return []
+    try:
+        provider = factory()
+        if hasattr(provider, "list_models"):
+            models = provider.list_models()
+            if isinstance(models, list):
+                return [m for m in models if isinstance(m, str)]
+    except Exception:
+        return []
+    return []
+
+
 def _read_settings_out(request: Request) -> dict:
     settings = request.app.state.settings
     profile_path = _profile_path(request)
@@ -40,6 +55,8 @@ def _read_settings_out(request: Request) -> dict:
         "max_scientific_breakthroughs": daily["max_scientific_breakthroughs"],
         "max_something_different": daily["max_something_different"],
         "icloud_dir": settings["export"]["icloud_dir"],
+        "ollama_model": settings["ollama"]["model"],
+        "available_models": _available_models(request),
     }
 
 
@@ -77,6 +94,8 @@ def put_settings(body: SettingsPut, request: Request, db: DB) -> dict:
             patch.setdefault("daily", {})[key] = value
     if body.icloud_dir is not None:
         patch.setdefault("export", {})["icloud_dir"] = body.icloud_dir.strip()
+    if body.ollama_model is not None:
+        patch.setdefault("ollama", {})["model"] = body.ollama_model.strip()
 
     if patch:
         save_local_settings(patch, _config_dir(request))
@@ -84,5 +103,14 @@ def put_settings(body: SettingsPut, request: Request, db: DB) -> dict:
             settings[section] = {**settings[section], **values}
         if "selection" in patch:
             apply_thresholds(db, *thresholds_from(settings))
+        if "ollama" in patch:
+            factory = getattr(request.app.state, "llm_provider_factory", None)
+            if factory is not None:
+                try:
+                    provider = factory()
+                    if hasattr(provider, "model"):
+                        provider.model = patch["ollama"]["model"]
+                except Exception:
+                    pass
 
     return _read_settings_out(request)

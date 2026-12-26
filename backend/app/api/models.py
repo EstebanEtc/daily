@@ -221,6 +221,18 @@ class PreviewOut(BaseModel):
     existing_source_archived: bool = False
 
 
+class OpmlImportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    xml: str = Field(min_length=1, max_length=1_000_000)
+
+
+class OpmlImportResult(BaseModel):
+    added: int
+    skipped: int
+    invalid: int
+    folders_created: int
+
+
 # ------------------------------------------------------------------ collection
 
 
@@ -422,6 +434,8 @@ class SettingsOut(BaseModel):
     max_scientific_breakthroughs: int
     max_something_different: int
     icloud_dir: str
+    ollama_model: str
+    available_models: list[str]
 
 
 class SettingsPut(BaseModel):
@@ -434,6 +448,7 @@ class SettingsPut(BaseModel):
     max_scientific_breakthroughs: int | None = Field(default=None, ge=0, le=50)
     max_something_different: int | None = Field(default=None, ge=0, le=50)
     icloud_dir: str | None = Field(default=None, max_length=1000)
+    ollama_model: str | None = Field(default=None, min_length=1, max_length=120)
 
     @field_validator("profile")
     @classmethod
@@ -447,4 +462,15 @@ class SettingsPut(BaseModel):
     def _icloud_dir_no_control_chars(cls, value: str | None) -> str | None:
         if value is not None and any(ord(c) < 0x20 or ord(c) == 0x7f for c in value):
             raise ValueError("icloud_dir cannot contain control characters")
+        return value
+
+    @field_validator("ollama_model")
+    @classmethod
+    def _ollama_model_valid(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if any(ord(c) < 0x20 or ord(c) == 0x7f for c in value):
+            raise ValueError("ollama_model cannot contain control characters")
+        if not value.strip():
+            raise ValueError("ollama_model cannot be blank")
         return value

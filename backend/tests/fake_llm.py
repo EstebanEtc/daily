@@ -26,11 +26,25 @@ def default_responder(title: str, call_index: int) -> dict:
 class FakeProvider:
     model = "fake:model"
 
-    def __init__(self, responder: Callable[[str, int], dict | str | Exception] = default_responder, reachable: bool = True, installed: bool = True):
+    def __init__(
+        self,
+        responder: Callable[[str, int], dict | str | Exception] = default_responder,
+        reachable: bool = True,
+        installed: bool = True,
+        models: list[str] | None = None,
+    ):
         self.responder = responder
         self.reachable, self.installed = reachable, installed
+        self.models = models
         self.titles: list[str] = []          # one entry per model call (including retries)
         self.messages: list[list[dict]] = []
+
+    def list_models(self) -> list[str]:
+        if not self.reachable:
+            return []
+        if self.models is not None:
+            return list(self.models)
+        return [self.model] if self.installed else []
 
     def status(self) -> ProviderStatus:
         if not self.reachable:

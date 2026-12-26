@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
-import { ApiError, api } from "../api/client";
+import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from "react";
+import { ApiError, api, opmlExportUrl } from "../api/client";
 import type { FolderOut, PreviewOut, SourceOut, SourcePatch } from "../api/types";
 import { errorMessage } from "../lib/errors";
 import { formatRelative, isSafeUrl, plural } from "../lib/format";
@@ -470,6 +470,50 @@ function ArchivedSources({ refreshKey, onRestore, notify }: { refreshKey: number
   );
 }
 
+function OpmlPanel({ onChanged, notify }: Pick<SourcesPageProps, "onChanged" | "notify">) {
+  const [busy, setBusy] = useState(false);
+
+  const handleImport = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || busy) return;
+    setBusy(true);
+    try {
+      const xml = await file.text();
+      const { added, skipped, invalid, folders_created } = await api.importOpml(xml);
+      notify(
+        `OPML imported: ${added} added, ${skipped} skipped${invalid ? `, ${invalid} invalid` : ""}${folders_created ? `, ${folders_created} folder(s) created` : ""}.`,
+      );
+      await onChanged();
+    } catch (error) {
+      notify(errorMessage(error), "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="panel" aria-labelledby="opml-title">
+      <h2 id="opml-title">OPML import / export</h2>
+      <p className="muted">Back up or migrate your subscriptions using standard OPML 2.0 files.</p>
+      <div className="opml-actions">
+        <a className="button-link" href={opmlExportUrl()} download="daily-sources.opml">Export OPML</a>
+        <label className={`button-link opml-import${busy ? " disabled" : ""}`}>
+          <span>{busy ? "Importing…" : "Import OPML…"}</span>
+          <input
+            type="file"
+            className="sr-only"
+            accept=".opml,.xml,text/xml,application/xml"
+            aria-label="Import OPML file"
+            disabled={busy}
+            onChange={(event) => void handleImport(event)}
+          />
+        </label>
+      </div>
+    </section>
+  );
+}
+
 export function SourcesPage({ folders, sources, onChanged, notify, onCollect }: SourcesPageProps) {
   const [archivedVersion, setArchivedVersion] = useState(0);
 
@@ -522,6 +566,7 @@ export function SourcesPage({ folders, sources, onChanged, notify, onCollect }: 
         <SourcesTable sources={sources} folders={folders} notify={notify} onPatch={patchSource} onArchive={(source) => void archive(source)} />
       </section>
       <ArchivedSources refreshKey={archivedVersion} onRestore={restore} notify={notify} />
+      <OpmlPanel onChanged={refresh} notify={notify} />
     </div>
   );
 }

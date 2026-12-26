@@ -65,6 +65,8 @@ def test_settings_get_and_put_updates_profile_local_toml_and_thresholds(api, db,
 
     current = api.get("/api/settings").json()
     assert "relevance_min_for_discover" in current
+    assert current["ollama_model"]
+    assert isinstance(current["available_models"], list)
 
     updated = api.put(
         "/api/settings",

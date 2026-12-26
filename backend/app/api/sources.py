@@ -1,4 +1,4 @@
-"""RSS source routes: list, preview before adding, create, update, archive."""
+"""RSS source routes: list, OPML import/export, preview before adding, create, update, archive."""
 from __future__ import annotations
 
 import sqlite3
@@ -8,10 +8,14 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request, Response
 
 from app.api.deps import DB
-from app.api.models import PreviewOut, PreviewRequest, SourceCreate, SourceOut, SourcePatch
+from app.api.models import (
+    OpmlImportRequest, OpmlImportResult, PreviewOut, PreviewRequest, SourceCreate, SourceOut, SourcePatch,
+)
 from app.api.queries import unread_by_source
 from app.collector.discover import discover_feed_urls
 from app.collector.fetch import fetch_feed, is_public_url
+from app.collector.normalize import canonicalize_url, url_key
+from app.collector.opml import OpmlError, parse_opml, render_opml
 from app.collector.parse import FeedParseError, ParsedFeed, parse_feed
 from app.core.timeutil import utc_now_iso
 
@@ -53,6 +57,135 @@ def _validate_http_url(url: str, *, allow_private: bool = False) -> str:
 def _require_folder(db: sqlite3.Connection, folder_id: int | None) -> None:
     if folder_id is not None and db.execute("SELECT 1 FROM folders WHERE id = ?", (folder_id,)).fetchone() is None:
         raise HTTPException(422, f"folder {folder_id} not found")
+
+
+def _safe_url_key(url: str) -> str | None:
+    try:
+        return url_key(canonicalize_url(url))
+    except ValueError:
+        return None
+
+
+def _existing_feed_by_url_key(db: sqlite3.Connection, feed_url: str) -> sqlite3.Row | None:
+    exact = db.execute("SELECT id, feed_url, archived_at FROM sources WHERE feed_url = ?", (feed_url,)).fetchone()
+    if exact is not None:
+        return exact
+    target = _safe_url_key(feed_url)
+    if target is None:
+        return None
+    for row in db.execute("SELECT id, feed_url, archived_at FROM sources").fetchall():
+        if _safe_url_key(row["feed_url"]) == target:
+            return row
+    return None
+
+
+@router.get("/opml", summary="Export active sources as OPML 2.0")
+def export_opml(db: DB) -> Response:
+    folders = [
+        dict(row)
+        for row in db.execute("SELECT id, name, position FROM folders ORDER BY position, name COLLATE NOCASE").fetchall()
+    ]
+    sources = [
+        dict(row)
+        for row in db.execute(
+            "SELECT id, name, feed_url, site_url, folder_id FROM sources"
+            " WHERE archived_at IS NULL ORDER BY name COLLATE NOCASE"
+        ).fetchall()
+    ]
+    xml = render_opml(folders, sources)
+    return Response(
+        content=xml,
+        media_type="application/xml; charset=utf-8",
+        headers={
+            "Content-Disposition": 'attachment; filename="daily-sources.opml"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.post("/opml", response_model=OpmlImportResult, summary="Import subscriptions from OPML 2.0")
+def import_opml(body: OpmlImportRequest, request: Request, db: DB) -> dict:
+    try:
+        entries = parse_opml(body.xml)
+    except OpmlError as error:
+        raise HTTPException(422, str(error)) from error
+
+    allow_private = bool(request.app.state.settings["collector"].get("allow_private_urls", False))
+    existing_rows = db.execute("SELECT feed_url FROM sources").fetchall()
+    seen_urls = {row["feed_url"] for row in existing_rows}
+    seen_keys = {key for row in existing_rows if (key := _safe_url_key(row["feed_url"])) is not None}
+
+    folder_rows = db.execute("SELECT id, name, position FROM folders").fetchall()
+    folders_by_name = {row["name"].casefold(): row["id"] for row in folder_rows}
+    next_position = max((row["position"] for row in folder_rows), default=-1) + 1
+
+    added = 0
+    skipped = 0
+    invalid = 0
+    folders_created = 0
+
+    for entry in entries:
+        feed_url = entry.feed_url.strip()
+        if len(feed_url) < 8 or len(feed_url) > 2000:
+            invalid += 1
+            continue
+        try:
+            _validate_http_url(feed_url, allow_private=allow_private)
+        except HTTPException:
+            invalid += 1
+            continue
+
+        key = _safe_url_key(feed_url)
+        if feed_url in seen_urls or (key is not None and key in seen_keys):
+            skipped += 1
+            continue
+
+        site_url: str | None = None
+        if entry.site_url:
+            candidate = entry.site_url.strip()
+            if candidate and len(candidate) <= 2000:
+                try:
+                    site_url = _validate_http_url(candidate, allow_private=True)
+                except HTTPException:
+                    site_url = None
+
+        folder_id: int | None = None
+        if entry.folder:
+            folder_name = entry.folder.strip()[:80]
+            if folder_name:
+                lookup = folder_name.casefold()
+                if lookup in folders_by_name:
+                    folder_id = folders_by_name[lookup]
+                else:
+                    row = db.execute("SELECT id FROM folders WHERE name = ? COLLATE NOCASE", (folder_name,)).fetchone()
+                    if row is not None:
+                        folder_id = row["id"]
+                    else:
+                        folder_id = db.execute(
+                            "INSERT INTO folders (name, position) VALUES (?, ?)", (folder_name, next_position)
+                        ).lastrowid
+                        next_position += 1
+                        folders_created += 1
+                    folders_by_name[lookup] = folder_id
+
+        name = (entry.name.strip() or feed_url)[:120]
+        db.execute(
+            "INSERT INTO sources (name, feed_url, site_url, folder_id) VALUES (?, ?, ?, ?)",
+            (name, feed_url, site_url, folder_id),
+        )
+        seen_urls.add(feed_url)
+        if key is not None:
+            seen_keys.add(key)
+        added += 1
+
+    if added or folders_created:
+        db.commit()
+    return {
+        "added": added,
+        "skipped": skipped,
+        "invalid": invalid,
+        "folders_created": folders_created,
+    }
 
 
 @router.get("", response_model=list[SourceOut], summary="List sources")
@@ -103,7 +236,7 @@ def preview(body: PreviewRequest, request: Request, db: DB) -> dict:
         client.close()
     articles = parsed.articles
     dates = [article.published_at for article in articles if article.published_at]
-    existing = db.execute("SELECT id, archived_at FROM sources WHERE feed_url = ?", (feed_url,)).fetchone()
+    existing = _existing_feed_by_url_key(db, feed_url)
     return {
         "feed_url": feed_url,
         "discovered_from": discovered_from,
@@ -126,19 +259,29 @@ def create_source(body: SourceCreate, request: Request, db: DB) -> dict:
     if body.site_url is not None:
         _validate_http_url(body.site_url, allow_private=True)
     _require_folder(db, body.folder_id)
-    try:
-        source_id = db.execute(
-            "INSERT INTO sources (name, feed_url, site_url, language, folder_id) VALUES (?, ?, ?, ?, ?)",
-            (body.name, body.feed_url, body.site_url, body.language, body.folder_id),
-        ).lastrowid
-    except sqlite3.IntegrityError as error:
-        existing = db.execute("SELECT id, archived_at FROM sources WHERE feed_url = ?", (body.feed_url,)).fetchone()
+    existing = _existing_feed_by_url_key(db, body.feed_url)
+    if existing is not None:
         raise HTTPException(
             409,
             detail={
                 "message": "this source already exists" + (" (archived: restore it)" if existing["archived_at"] else ""),
                 "existing_source_id": existing["id"],
                 "archived": existing["archived_at"] is not None,
+            },
+        )
+    try:
+        source_id = db.execute(
+            "INSERT INTO sources (name, feed_url, site_url, language, folder_id) VALUES (?, ?, ?, ?, ?)",
+            (body.name, body.feed_url, body.site_url, body.language, body.folder_id),
+        ).lastrowid
+    except sqlite3.IntegrityError as error:
+        existing = _existing_feed_by_url_key(db, body.feed_url)
+        raise HTTPException(
+            409,
+            detail={
+                "message": "this source already exists" + (" (archived: restore it)" if existing and existing["archived_at"] else ""),
+                "existing_source_id": existing["id"] if existing else None,
+                "archived": bool(existing and existing["archived_at"]),
             },
         ) from error
     db.commit()

@@ -2,7 +2,7 @@ import type {
   AiStatus, ArticleDetail, ArticleEvaluation, ArticlePage, ArticleState, ArticleStatePatch, CategoryCount,
   CategoryOut, CollectRequest, CollectStarted, Counts, DailyExportResult, DailyGenerateResult, DailyIssueDetail,
   DailyIssueSummary, DiscoverDay, DiscoverPage, EvaluateRequest, FeedStatus, FolderCreate, FolderOut, FolderPatch,
-  Health, MarkReadRequest, MarkReadResult, OverridePut, Period, PreviewOut, RunOut, SettingsOut, SettingsPut,
+  Health, MarkReadRequest, MarkReadResult, OpmlImportResult, OverridePut, Period, PreviewOut, RunOut, SettingsOut, SettingsPut,
   SourceCreate, SourceOut, SourcePatch,
 } from "./types";
 
@@ -158,6 +158,7 @@ export const api = {
   createSource: (body: SourceCreate) => request<SourceOut>("POST", "/api/sources", body),
   patchSource: (id: number, patch: SourcePatch) => request<SourceOut>("PATCH", `/api/sources/${id}`, patch),
   archiveSource: (id: number) => request<void>("DELETE", `/api/sources/${id}`),
+  importOpml: (xml: string) => request<OpmlImportResult>("POST", "/api/sources/opml", { xml }),
 
   /** ``evaluate``: also evaluate articles with AI after collection (skipped, with a note, if Ollama is unavailable). */
   startCollect: (sourceIds?: number[], options: { evaluate?: boolean } = {}) => {
@@ -166,6 +167,7 @@ export const api = {
     if (options.evaluate) body.evaluate = true;
     return request<CollectStarted>("POST", "/api/runs/collect", Object.keys(body).length ? body : undefined);
   },
+  latestRun: (signal?: AbortSignal) => request<RunOut>("GET", "/api/runs/latest", undefined, signal),
   run: (id: number, signal?: AbortSignal) => request<RunOut>("GET", `/api/runs/${id}`, undefined, signal),
   cancelRun: (id: number) => request<CollectStarted>("POST", `/api/runs/${id}/cancel`),
 
@@ -197,3 +199,5 @@ export const api = {
 export function dailyHtmlUrl(issueId: number): string {
   return `${baseUrl}/api/daily/issues/${issueId}/html`;
 }
+
+export const opmlExportUrl = (): string => `${baseUrl}/api/sources/opml`;

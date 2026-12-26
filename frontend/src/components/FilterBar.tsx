@@ -10,12 +10,16 @@ interface FilterBarProps {
   markAllLabel: string;
   onSearchText: (text: string) => void;
   onChange: (patch: Partial<Route>) => void;
+  onClearFilters?: () => void;
   onMarkAllRead: () => void;
 }
 
 export function FilterBar({
-  route, categories, searchText, searchRef, markAllLabel, onSearchText, onChange, onMarkAllRead,
+  route, categories, searchText, searchRef, markAllLabel, onSearchText, onChange, onClearFilters, onMarkAllRead,
 }: FilterBarProps) {
+  const hasActiveFilters = Boolean(
+    searchText.trim() || route.unread || route.favorites || route.period || route.category || route.status || route.duplicates,
+  );
   return (
     <div className="filters" role="search">
       <input
@@ -68,6 +72,11 @@ export function FilterBar({
           <input type="checkbox" checked={route.duplicates} onChange={(event) => onChange({ duplicates: event.target.checked })} />
           Show duplicates
         </label>
+        {hasActiveFilters && onClearFilters && (
+          <button type="button" className="link-button" onClick={onClearFilters}>
+            Clear filters
+          </button>
+        )}
         <button type="button" className="link-button" onClick={onMarkAllRead}>
           {markAllLabel}
         </button>

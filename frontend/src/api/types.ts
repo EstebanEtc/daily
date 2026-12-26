@@ -339,6 +339,17 @@ export interface DailyExportResult {
   message: string;
 }
 
+export interface OpmlImportRequest {
+  xml: string;
+}
+
+export interface OpmlImportResult {
+  added: number;
+  skipped: number;
+  invalid: number;
+  folders_created: number;
+}
+
 export interface SettingsOut {
   profile: string;
   relevance_min_for_discover: number;
@@ -348,6 +359,8 @@ export interface SettingsOut {
   max_scientific_breakthroughs: number;
   max_something_different: number;
   icloud_dir: string;
+  ollama_model: string;
+  available_models: string[];
 }
 
 export interface SettingsPut {
@@ -359,6 +372,7 @@ export interface SettingsPut {
   max_scientific_breakthroughs?: number | null;
   max_something_different?: number | null;
   icloud_dir?: string | null;
+  ollama_model?: string;
 }
 
 export type FeedStatus = "relevant" | "daily";

@@ -12,7 +12,7 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
-from app.api.queries import SORT_KEY, sources_of
+from app.db.queries import SORT_KEY, sources_of
 from app.core.timeutil import utc_now_iso
 from app.selection.prefilter import freshness_since
 

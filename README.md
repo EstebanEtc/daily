@@ -4,6 +4,9 @@
 
 # DAILY
 
+[![CI](https://github.com/EstebanEtc/daily/actions/workflows/ci.yml/badge.svg)](https://github.com/EstebanEtc/daily/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 Personal RSS aggregator that runs entirely locally: **FEED** (all articles), **DISCOVER** (relevant articles), and **DAILY** (self-contained HTML morning briefing). Editorial selection runs locally via **Ollama**; no data leaves your machine.
 
 Technical documentation: [ARCHITECTURE.md](ARCHITECTURE.md)
@@ -11,7 +14,7 @@ Technical documentation: [ARCHITECTURE.md](ARCHITECTURE.md)
 ## Installation & quick start
 
 Prerequisites:
-- **macOS or Linux** (Windows is not supported because cross-process locking relies on `fcntl`)
+- **macOS, Linux, or Windows** (cross-process locking uses `fcntl` on POSIX and `msvcrt` on Windows; `scripts/install_launchd.py` automation is macOS-only)
 - **Python 3.12+**
 - **Node 22.12+** (to build the frontend and run frontend tests)
 - **Ollama** (running locally) with a model that supports structured JSON output (`gemma4:e4b` by default — see [Choosing the local AI model](#choosing-the-local-ai-model-ollama))
@@ -50,7 +53,7 @@ DAILY works with any Ollama model supporting structured JSON output (`format` = 
 
 *Note:* **DISCOVER** and **DAILY** decisions are computed by the application from the **numeric scores** returned by the model (and the configured thresholds), never directly from its booleans.
 
-To switch models:
+To switch models, pick an installed model directly in **Settings** (`#/settings`) — the change persists to `config/settings.local.toml` and takes effect immediately without restarting — or configure it manually:
 
 ```bash
 cp config/settings.local.toml.example config/settings.local.toml
@@ -71,8 +74,8 @@ To objectively compare multiple models on **your own feeds**, see [Model benchma
 - **FEED** (sidebar): all fetched articles, folders, and sources with unread counts. Advanced search (exact phrases `"black hole"`, exclusions `-podcast`), "Unread", "Favorites", period, category, AI selection, and "Show duplicates" filters.
 - **DISCOVER** (`#/discover`): articles selected as relevant, filterable by topic (with counts), selection date, source, period, and search.
 - **DAILY** (`#/daily`): frozen morning briefing in 4 sections (*World*, *Physics & Mathematics*, *Scientific Breakthroughs*, *Something Different*). The **Recap** button generates today's issue and a self-contained HTML file (no JavaScript) in `data/archive/`.
-- **Manage sources**: add a feed by pasting its URL or the website URL (automatic feed discovery), rename, move between folders, disable, or archive (archiving never deletes articles).
-- **Settings** (`#/settings`): light / dark theme, editorial profile (`config/profile.md`), DISCOVER/DAILY thresholds (edits saved here apply immediately to existing evaluations), section caps, and iCloud export folder.
+- **Manage sources**: add a feed by pasting its URL or the website URL (automatic feed discovery), rename, move between folders, disable, archive (archiving never deletes articles), or import/export subscriptions as **OPML 2.0** (`GET /api/sources/opml` and `POST /api/sources/opml`).
+- **Settings** (`#/settings`): light / dark theme, Ollama model selector (lists installed models and applies immediately), editorial profile (`config/profile.md`), DISCOVER/DAILY thresholds (edits saved here apply immediately to existing evaluations), section caps, and export folder (iCloud Drive, Dropbox, Syncthing, or any local/synced folder).
 
 An article is marked **read when you open it** ("Open article" button or `o` key) or manually: selecting it in the list does not mark it read.
 
@@ -126,30 +129,32 @@ python scripts/calibrate.py --evaluate-labelled
 
 Copy the suggested values into `config/settings.local.toml` (`[selection]` section) — or save them in **Settings** (`#/settings`). Changes saved in `#/settings` apply immediately; manual edits to `config/settings.local.toml` apply on the next startup, without re-calling the model.
 
-## DAILY: morning briefing, iCloud export & automation
+## DAILY: morning briefing, synced export & automation
 
 ```bash
 python scripts/generate_daily.py --dry-run  # previews the issue without writing
 python scripts/generate_daily.py            # generates the issue and HTML archive in data/archive/
 ```
 
-### iCloud export (offline reading on iPhone)
+### Synced folder export (iCloud Drive, Dropbox, Syncthing, etc.)
 
-Configure `[export] icloud_dir` in `config/settings.local.toml` (or from **Settings**). Each **Recap** generation automatically copies today's issue and `index.html` into that folder:
+Configure `[export] icloud_dir` in `config/settings.local.toml` (or from **Settings**) to point to any synced folder (iCloud Drive, Dropbox, Syncthing, etc.) or local destination. Each **Recap** generation automatically copies today's issue and `index.html` into that folder:
 
 ```bash
-python scripts/export_daily.py --check   # verifies the configured iCloud path
+python scripts/export_daily.py --check   # verifies the configured export path
 python scripts/export_daily.py           # syncs all issues + index.html
 ```
 
-On iPhone: open **Files** → *iCloud Drive* → *DAILY*, then download `index.html` (or today's issue) for offline reading.
+On iPhone (when using iCloud Drive): open **Files** → *iCloud Drive* → *DAILY*, then download `index.html` (or today's issue) for offline reading.
 
-### Daily macOS automation (`launchd`)
+### Daily automation (`launchd` on macOS)
 
 ```bash
-python scripts/daily_job.py                                       # full manual run (collect + AI + Recap + iCloud)
-python scripts/install_launchd.py --install --hour 6 --minute 30  # runs every morning at 06:30
+python scripts/daily_job.py                                       # full manual run (collect + AI + Recap + export)
+python scripts/install_launchd.py --install --hour 6 --minute 30  # macOS only: runs every morning at 06:30
 ```
+
+*Cross-platform note:* `scripts/install_launchd.py` is macOS-only. On Linux or Windows, schedule `python scripts/daily_job.py` with `cron`, systemd timers, or Task Scheduler.
 
 *macOS sleep note:* `launchd` does not wake a sleeping Mac (the job runs on wake instead). To wake a plugged-in Mac before the job: `sudo pmset repeat wakeorpoweron MTWRFSU 06:28:00`.
 

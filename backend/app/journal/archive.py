@@ -7,7 +7,7 @@ import tempfile
 from datetime import datetime
 from pathlib import Path
 
-from app.api.queries import sources_of
+from app.db.queries import sources_of
 from app.core.config import resolve_path
 from app.journal.render import render_archive_index_html, render_issue_html
 from app.selection.daily import SECTION_LABELS, SECTIONS, create_issue_snapshot, select_daily_candidates

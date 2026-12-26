@@ -50,19 +50,20 @@ daily/
 ├── backend/
 │   ├── app/
 │   │   ├── core/                # config, timeutil (UTC ISO-8601 timestamps)
-│   │   ├── db/                  # connection, migrate, seed, migrations/
+│   │   ├── db/                  # connection, migrate, seed, queries, migrations/
 │   │   │   └── migrations/      # 0001_initial.sql, 0002_collection.sql,
 │   │   │                        # 0003_evaluation.sql, 0004_performance_indexes.sql
 │   │   ├── main.py              # FastAPI app factory (create_app)
 │   │   ├── api/                 # articles, sources, folders, runs, ai, discover,
-│   │   │                        # daily, settings, models, queries, deps
-│   │   ├── collector/           # fetch, parse, normalize, store, discover
-│   │   ├── pipeline/            # collect, dedup, runs, manager, daily_job, lock
+│   │   │                        # daily, settings, models, queries (re-export), deps
+│   │   ├── collector/           # fetch, parse, normalize, store, discover, opml
+│   │   ├── pipeline/            # collect, dedup, runs, manager, daily_job,
+│   │   │                        # lock (cross-platform fcntl / msvcrt)
 │   │   ├── ai/                  # provider, evaluator, schemas, prompts, ollama, errors
 │   │   ├── benchmark/           # sample, runner, metrics, report, traps
 │   │   ├── selection/           # evaluate, prefilter, profile, thresholds, calibration, daily
 │   │   ├── journal/             # archive, render (JS-free HTML briefing)
-│   │   └── export/              # icloud (atomic export + archive index)
+│   │   └── export/              # icloud (atomic export to iCloud/Dropbox/Syncthing/etc.)
 │   └── tests/
 ├── frontend/                    # React + Vite + TypeScript:
 │   ├── src/                     # api/, hooks/, components/, lib/, App.tsx, styles.css
@@ -162,6 +163,7 @@ Views: `v_article_representative` (most recently published per topic), `v_articl
 | 2026-12-08 | Phase 6 shipped: configurable iCloud export (`backend/app/export/icloud.py`, atomic copy of issue and `index.html` to `[export] icloud_dir`), auto-export after **Recap**, `POST /api/daily/issues/{id}/export` route, **Export to iCloud** button, and `scripts/export_daily.py` |
 | 2026-12-08 | Phase 7 shipped: advanced FTS5 search (`"..."`, `-word`) and AI selection filter in FEED, Settings page (`#/settings`, `GET`/`PUT /api/settings` writing `config/profile.md` and `config/settings.local.toml`), daily job (`scripts/daily_job.py`), and `launchd` agent (`scripts/install_launchd.py`) |
 | 2026-12-10 | Audit fixes: CSRF protection (`Origin`/`Sec-Fetch-Site`/`Referer`), SSRF guard (`is_public_url`) and bounded streaming in `fetch_feed`, title-similarity deduplication (`SequenceMatcher`), shared cross-process lock (`PipelineFileLock`) + network wait on wake, idempotent `scripts/run.py`, `Cache-Control: no-cache` on `index.html`, Cream & Petrol palette with light/dark toggle |
+| 2026-12-26 | Enhancements: OPML 2.0 import/export (`collector/opml.py`, `/api/sources/opml`) with normalized `url_key` deduplication, Ollama model selector in Settings (live provider update), cross-platform `PipelineFileLock` (POSIX `fcntl` + Windows `msvcrt`), shared SQL queries moved to `db/queries.py` (with `api/queries.py` re-export) |
 
 **Open decision:** additional sources for SCIENTIFIC BREAKTHROUGHS and SOMETHING DIFFERENT (no dedicated archaeology/history/culture source yet). To be decided later (manual addition supported).
 

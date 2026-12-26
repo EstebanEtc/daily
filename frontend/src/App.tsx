@@ -24,7 +24,7 @@ import { useTheme } from "./hooks/useTheme";
 import { useToasts } from "./hooks/useToasts";
 import { errorMessage } from "./lib/errors";
 import { isSafeUrl, plural } from "./lib/format";
-import { discoverKey, feedKey, type Route } from "./lib/route";
+import { DEFAULT_ROUTE, discoverKey, feedKey, type Route } from "./lib/route";
 
 interface AppProps {
   /** Collection polling interval, in ms (reduced in tests). */
@@ -193,8 +193,11 @@ export default function App({ pollIntervalMs = 1000, searchDebounceMs = 300 }: A
     return { request: { all: true }, description: "from ALL sources" };
   })();
 
+  const hasContentFilters = Boolean(route.q.trim() || route.category || route.period || route.status || route.favorites);
+
   const markAllRead = useCallback(async () => {
-    if (!window.confirm(`Mark all articles ${scope.description} as read?`)) return;
+    const suffix = hasContentFilters ? " (ignores active filters)" : "";
+    if (!window.confirm(`Mark all articles ${scope.description} as read${suffix}?`)) return;
     try {
       const result = await api.markRead(scope.request);
       push(`${plural(result.updated, "article marked as read", "articles marked as read")}.`);
@@ -203,7 +206,16 @@ export default function App({ pollIntervalMs = 1000, searchDebounceMs = 300 }: A
     } catch (error) {
       push(errorMessage(error), "error");
     }
-  }, [scope.description, scope.request, push, refreshSidebar]);
+  }, [hasContentFilters, scope.description, scope.request, push, refreshSidebar]);
+
+  const clearFilters = useCallback(() => {
+    setSearchText("");
+    navigate((current) =>
+      current.page === "discover"
+        ? { ...DEFAULT_ROUTE, page: "discover" }
+        : { ...DEFAULT_ROUTE, page: "feed", sourceId: current.sourceId, folderId: current.folderId },
+    );
+  }, [navigate]);
 
   const startRefresh = useCallback(() => void collect.start(undefined, { evaluate: true }), [collect.start]);
   const startCollectFor = useCallback((ids: number[]) => void collect.start(ids), [collect.start]);
@@ -395,6 +407,7 @@ export default function App({ pollIntervalMs = 1000, searchDebounceMs = 300 }: A
                 searchRef={searchRef}
                 onSearchText={setSearchText}
                 onChange={patchRoute}
+                onClearFilters={clearFilters}
               />
               <ArticleList
                 items={discover.items}
@@ -426,6 +439,7 @@ export default function App({ pollIntervalMs = 1000, searchDebounceMs = 300 }: A
                 markAllLabel="Mark all as read"
                 onSearchText={setSearchText}
                 onChange={patchRoute}
+                onClearFilters={clearFilters}
                 onMarkAllRead={() => void markAllRead()}
               />
               <ArticleList

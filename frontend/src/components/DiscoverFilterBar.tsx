@@ -11,13 +11,17 @@ interface DiscoverFilterBarProps {
   searchRef: RefObject<HTMLInputElement | null>;
   onSearchText: (text: string) => void;
   onChange: (patch: Partial<Route>) => void;
+  onClearFilters?: () => void;
 }
 
 export function DiscoverFilterBar({
-  route, sources, categories, days, searchText, searchRef, onSearchText, onChange,
+  route, sources, categories, days, searchText, searchRef, onSearchText, onChange, onClearFilters,
 }: DiscoverFilterBarProps) {
   const activeKey = route.category;
   const knownKeys = new Set(categories.map((c) => c.key ?? "none"));
+  const hasActiveFilters = Boolean(
+    searchText.trim() || route.unread || route.favorites || route.period || route.sourceId !== undefined || route.selectedOn || route.category,
+  );
 
   return (
     <div className="filters" role="search">
@@ -66,6 +70,11 @@ export function DiscoverFilterBar({
             <option key={day.day} value={day.day}>{day.day} ({day.count})</option>
           ))}
         </select>
+        {hasActiveFilters && onClearFilters && (
+          <button type="button" className="link-button" onClick={onClearFilters}>
+            Clear filters
+          </button>
+        )}
       </div>
       {(categories.length > 0 || activeKey) && (
         <div className="theme-chips" role="group" aria-label="Topics">

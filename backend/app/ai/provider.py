@@ -51,6 +51,12 @@ class OllamaProvider:
         self._client.close()
         self._status_client.close()
 
+    def list_models(self) -> list[str]:
+        try:
+            return sorted(self._status_client.list_models())
+        except OllamaError:
+            return []
+
     def status(self) -> ProviderStatus:
         try:
             installed = self._status_client.has_model(self.model)

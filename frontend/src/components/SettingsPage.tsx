@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { api } from "../api/client";
-import type { SettingsOut } from "../api/types";
+import type { SettingsOut, SettingsPut } from "../api/types";
 import type { Theme } from "../hooks/useTheme";
 import { errorMessage } from "../lib/errors";
 
@@ -11,6 +11,14 @@ interface SettingsPageProps {
   onSaved: () => void;
 }
 
+type NumericSettingKey =
+  | "relevance_min_for_discover"
+  | "importance_min_for_daily"
+  | "max_world"
+  | "max_physics_mathematics"
+  | "max_scientific_breakthroughs"
+  | "max_something_different";
+
 interface SettingsForm {
   profile: string;
   relevance_min_for_discover: string;
@@ -20,6 +28,8 @@ interface SettingsForm {
   max_scientific_breakthroughs: string;
   max_something_different: string;
   icloud_dir: string;
+  ollama_model: string;
+  available_models: string[];
 }
 
 function toForm(settings: SettingsOut): SettingsForm {
@@ -32,7 +42,23 @@ function toForm(settings: SettingsOut): SettingsForm {
     max_scientific_breakthroughs: String(settings.max_scientific_breakthroughs),
     max_something_different: String(settings.max_something_different),
     icloud_dir: settings.icloud_dir,
+    ollama_model: settings.ollama_model,
+    available_models: settings.available_models,
   };
+}
+
+function formSnapshot(form: SettingsForm): string {
+  return JSON.stringify({
+    profile: form.profile,
+    relevance_min_for_discover: form.relevance_min_for_discover.trim(),
+    importance_min_for_daily: form.importance_min_for_daily.trim(),
+    max_world: form.max_world.trim(),
+    max_physics_mathematics: form.max_physics_mathematics.trim(),
+    max_scientific_breakthroughs: form.max_scientific_breakthroughs.trim(),
+    max_something_different: form.max_something_different.trim(),
+    icloud_dir: form.icloud_dir,
+    ollama_model: form.ollama_model.trim(),
+  });
 }
 
 function parseIntInRange(raw: string, label: string, min: number, max: number): number | string {
@@ -47,10 +73,22 @@ function parseIntInRange(raw: string, label: string, min: number, max: number): 
 
 export function SettingsPage({ theme, onToggleTheme, notify, onSaved }: SettingsPageProps) {
   const [form, setForm] = useState<SettingsForm | null>(null);
+  const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const loadController = useRef<AbortController | null>(null);
   const mounted = useRef(true);
+
+  const isDirty = form !== null && savedSnapshot !== null && formSnapshot(form) !== savedSnapshot;
+
+  useEffect(() => {
+    if (!isDirty) return;
+    const handler = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener("beforeunload", handler);
+    return () => window.removeEventListener("beforeunload", handler);
+  }, [isDirty]);
 
   const load = useCallback(async () => {
     loadController.current?.abort();
@@ -60,7 +98,9 @@ export function SettingsPage({ theme, onToggleTheme, notify, onSaved }: Settings
     try {
       const settings = await api.settings(controller.signal);
       if (!mounted.current || controller.signal.aborted) return;
-      setForm(toForm(settings));
+      const loaded = toForm(settings);
+      setForm(loaded);
+      setSavedSnapshot(formSnapshot(loaded));
     } catch (err) {
       if (!mounted.current || controller.signal.aborted) return;
       setError(errorMessage(err));
@@ -80,7 +120,7 @@ export function SettingsPage({ theme, onToggleTheme, notify, onSaved }: Settings
     event.preventDefault();
     if (!form) return;
 
-    const fields: Array<[keyof SettingsForm, string, number, number]> = [
+    const fields: Array<[NumericSettingKey, string, number, number]> = [
       ["relevance_min_for_discover", "DISCOVER threshold", 0, 10],
       ["importance_min_for_daily", "DAILY threshold", 0, 10],
       ["max_world", "World cap", 0, 50],
@@ -88,7 +128,7 @@ export function SettingsPage({ theme, onToggleTheme, notify, onSaved }: Settings
       ["max_scientific_breakthroughs", "Scientific Breakthroughs cap", 0, 50],
       ["max_something_different", "Something Different cap", 0, 50],
     ];
-    const parsed: Partial<Record<keyof SettingsOut, number>> = {};
+    const parsed: Partial<Record<NumericSettingKey, number>> = {};
     for (const [key, label, min, max] of fields) {
       const result = parseIntInRange(form[key], label, min, max);
       if (typeof result === "string") {
@@ -98,7 +138,7 @@ export function SettingsPage({ theme, onToggleTheme, notify, onSaved }: Settings
       parsed[key] = result;
     }
 
-    const payload: SettingsOut = {
+    const payload: SettingsPut = {
       profile: form.profile,
       relevance_min_for_discover: parsed.relevance_min_for_discover!,
       importance_min_for_daily: parsed.importance_min_for_daily!,
@@ -107,13 +147,16 @@ export function SettingsPage({ theme, onToggleTheme, notify, onSaved }: Settings
       max_scientific_breakthroughs: parsed.max_scientific_breakthroughs!,
       max_something_different: parsed.max_something_different!,
       icloud_dir: form.icloud_dir,
+      ollama_model: form.ollama_model.trim(),
     };
 
     setSaving(true);
     try {
       const updated = await api.saveSettings(payload);
       if (!mounted.current) return;
-      setForm(toForm(updated));
+      const saved = toForm(updated);
+      setForm(saved);
+      setSavedSnapshot(formSnapshot(saved));
       notify("Settings and editorial profile saved.");
       onSaved();
     } catch (err) {
@@ -259,21 +302,60 @@ export function SettingsPage({ theme, onToggleTheme, notify, onSaved }: Settings
           </section>
 
           <section className="panel">
-            <h2>iCloud export</h2>
+            <h2>Local AI model (Ollama)</h2>
+            {form.available_models.length > 0 ? (
+              <label className="icloud-field">
+                <span>Model</span>
+                <select
+                  aria-label="Ollama model"
+                  value={form.ollama_model}
+                  onChange={(e) => setForm({ ...form, ollama_model: e.target.value })}
+                >
+                  {(form.ollama_model && !form.available_models.includes(form.ollama_model)
+                    ? [form.ollama_model, ...form.available_models]
+                    : form.available_models
+                  ).map((model) => (
+                    <option key={model} value={model}>{model}</option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <>
+                <p className="meta">
+                  Ollama is unreachable right now. Enter a model name manually or start Ollama and reload.
+                </p>
+                <label className="icloud-field">
+                  <span>Model</span>
+                  <input
+                    type="text"
+                    aria-label="Ollama model"
+                    value={form.ollama_model}
+                    onChange={(e) => setForm({ ...form, ollama_model: e.target.value })}
+                  />
+                </label>
+              </>
+            )}
+          </section>
+
+          <section className="panel">
+            <h2>Export folder (iCloud, Dropbox, Syncthing…)</h2>
             <label className="icloud-field">
               <span>Target folder (empty = disabled)</span>
               <input
                 type="text"
-                aria-label="iCloud folder"
+                aria-label="Export folder"
                 value={form.icloud_dir}
                 onChange={(e) => setForm({ ...form, icloud_dir: e.target.value })}
               />
             </label>
           </section>
 
-          <button type="submit" className="primary" disabled={saving}>
-            {saving ? "Saving…" : "Save settings"}
-          </button>
+          <div className="settings-actions">
+            <button type="submit" className="primary" disabled={saving}>
+              {saving ? "Saving…" : "Save settings"}
+            </button>
+            {isDirty && <span className="unsaved-note" role="status">Unsaved changes</span>}
+          </div>
         </form>
       )}
     </div>

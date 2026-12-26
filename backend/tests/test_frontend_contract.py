@@ -62,6 +62,6 @@ def test_every_endpoint_called_by_the_client_exists_with_the_same_method(tmp_pat
         assert (re.sub(r"\$\{[^}]+\}", "{}", path), method) in api, f"{method} {path} does not exist in the API"
     assert ("/api/articles", "GET") in api and "articlesPath" in CLIENT          # dynamically constructed route
     called = {(re.sub(r"\$\{[^}]+\}", "{}", path), method) for method, path in calls} | {("/api/articles", "GET")}
-    assert api - called == set() or {p for p, _ in api - called} <= {"/api/runs/latest", "/api/daily/issues/{}/html"}, (
+    assert api - called == set() or {p for p, _ in api - called} <= {"/api/daily/issues/{}/html", "/api/sources/opml"}, (
         f"unused routes: {api - called}"
     )

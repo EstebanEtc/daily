@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, api, dailyHtmlUrl } from "../src/api/client";
+import { ApiError, api, dailyHtmlUrl, opmlExportUrl } from "../src/api/client";
 
 function stubFetch(handler: (url: string, init?: RequestInit) => Response | Promise<Response>) {
   const fn = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => handler(String(input), init));
@@ -162,5 +162,18 @@ describe("API client: AI and DISCOVER", () => {
       ["/api/settings", "PUT"],
       ["/api/articles?status=daily&limit=50", "GET"],
     ]);
+  });
+
+  it("latestRun, OPML import, and OPML export URL", async () => {
+    const fetchMock = stubFetch((url) =>
+      json(url === "/api/sources/opml" ? { added: 1, skipped: 0, invalid: 0, folders_created: 0 } : { id: 9, status: "running" }),
+    );
+    await api.latestRun();
+    await api.importOpml("<opml version=\"2.0\"/>");
+    expect(fetchMock.mock.calls.map((call) => [call[0], (call[1] as RequestInit).method, (call[1] as RequestInit).body])).toEqual([
+      ["/api/runs/latest", "GET", undefined],
+      ["/api/sources/opml", "POST", '{"xml":"<opml version=\\"2.0\\"/>"}'],
+    ]);
+    expect(opmlExportUrl()).toBe("/api/sources/opml");
   });
 });

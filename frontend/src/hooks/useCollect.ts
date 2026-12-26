@@ -95,6 +95,25 @@ export function useCollect(onFinished: (run: RunOut) => void, pollIntervalMs = 1
     [pollIntervalMs],
   );
 
+  // Resume live progress if the page reloads while a run is already active.
+  useEffect(() => {
+    const controller = new AbortController();
+    api
+      .latestRun(controller.signal)
+      .then((run) => {
+        if (!alive.current || controller.signal.aborted || busy.current) return;
+        if (run.status === "running") {
+          busy.current = true;
+          setState({ phase: "running", run, message: null });
+          void follow(run.id);
+        }
+      })
+      .catch(() => {
+        /* 404 (no runs yet), network error, or abort: silently ignore */
+      });
+    return () => controller.abort();
+  }, [follow]);
+
   const launch = useCallback(
     async (action: () => Promise<{ run_id: number }>) => {
       if (busy.current) return;

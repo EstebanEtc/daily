@@ -91,6 +91,7 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 button.primary:hover:not(:disabled) { filter: brightness(1.08); background: var(--accent); }
 button.danger { color: var(--danger); }
 button.link-button { border: 0; background: none; color: var(--accent); padding: 6px 4px; margin-left: auto; }
+.filter-row button.link-button + button.link-button { margin-left: 8px; }
 input[type="search"], input[type="url"], input[type="number"], input[type="text"], input:not([type]), select {
   padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface);
 }
@@ -247,12 +248,18 @@ main { min-width: 0; height: 100%; overflow: hidden; display: flex; flex-directi
 .theme-panel h2 { margin-bottom: 4px; }
 .theme-panel .meta { margin: 0; }
 .icloud-field { display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; color: var(--muted); }
-.icloud-field input { width: 100%; }
+.icloud-field input, .icloud-field select { width: 100%; }
+.settings-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.unsaved-note { font-size: 13.5px; color: var(--warn); font-weight: 600; }
 
 /* ------------------------------------------------------------ manage sources */
 
 .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; margin-bottom: 18px; }
 .panel h2 { font-size: 16px; margin-bottom: 12px; }
+.opml-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.opml-import { cursor: pointer; }
+.opml-import.disabled { opacity: 0.55; cursor: default; pointer-events: none; }
+.opml-import:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 .inline-form { display: flex; gap: 8px; margin-bottom: 10px; }
 .inline-form input { flex: 1; min-width: 0; }
 .preview { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }

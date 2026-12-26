@@ -1,7 +1,7 @@
 import { vi } from "vitest";
 import type {
   AiStatus, ArticleEvaluation, ArticleOut, CategoryOut, DailyIssueDetail, DailyIssueSummary, DuplicateOut,
-  FolderOut, OverrideOut, PreviewOut, RunOut, SettingsOut, SourceOut,
+  FolderOut, OpmlImportResult, OverrideOut, PreviewOut, RunOut, SettingsOut, SourceOut,
 } from "../src/api/types";
 
 export interface Call {
@@ -70,7 +70,11 @@ export class FakeApi {
     max_scientific_breakthroughs: 3,
     max_something_different: 1,
     icloud_dir: "",
+    ollama_model: "gemma4:e4b",
+    available_models: ["gemma4:e4b", "qwen3:8b"],
   };
+  opmlImportResult: OpmlImportResult = { added: 2, skipped: 1, invalid: 0, folders_created: 1 };
+  latestRun: RunOut | null = null;
   aiStatusData: AiStatus = {
     ollama: { reachable: true, model: "gemma4:e4b", model_installed: true, error: null },
     profile_version: 1,
@@ -220,6 +224,9 @@ export class FakeApi {
       const withArchived = params.get("include_archived") === "true";
       return json(this.sources.filter((s) => withArchived || !s.archived_at).map((s) => this.sourceOut(s)));
     }
+    if (method === "POST" && path === "/api/sources/opml") {
+      return json(this.opmlImportResult);
+    }
     if (method === "POST" && path === "/api/sources/preview") {
       const preview = this.previews[body.url];
       if (!preview) return json({ detail: "unreachable address: HTTP 404" }, 502);
@@ -270,6 +277,17 @@ export class FakeApi {
       if (!run) return json({ detail: "run not found" }, 404);
       run.cancelled = true;
       return json({ run_id: Number(match[1]) }, 202);
+    }
+    if (method === "GET" && path === "/api/runs/latest") {
+      if (!this.latestRun) return json({ detail: "no runs found" }, 404);
+      if (!this.runs.has(this.latestRun.id)) {
+        this.runs.set(this.latestRun.id, {
+          polled: 0,
+          evalOnly: this.latestRun.feeds_total === 0,
+          cancelled: this.latestRun.status === "cancelled",
+        });
+      }
+      return json(this.latestRun);
     }
     if (method === "GET" && (match = path.match(/^\/api\/runs\/(\d+)$/))) return this.runOut(Number(match[1]));
     if (method === "GET" && path === "/api/health") return json({ status: "ok", schema_version: 3, collecting: false });
