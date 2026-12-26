@@ -15,7 +15,7 @@ EXPECTED_TABLES = {
 
 def test_migrations_create_all_tables():
     connection = connect(":memory:")
-    assert migrate(connection) == 3
+    assert migrate(connection) == 4
     names = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert EXPECTED_TABLES <= names
 
@@ -23,8 +23,8 @@ def test_migrations_create_all_tables():
 def test_migrations_are_idempotent():
     connection = connect(":memory:")
     migrate(connection)
-    assert migrate(connection) == 3
-    assert current_version(connection) == 3
+    assert migrate(connection) == 4
+    assert current_version(connection) == 4
 
 
 def test_failed_migration_is_rolled_back(tmp_path):

@@ -4,7 +4,7 @@ from __future__ import annotations
 from html.parser import HTMLParser
 from urllib.parse import urljoin
 
-_FEED_TYPES = ("application/rss+xml", "application/atom+xml", "application/feed+json")
+_FEED_TYPES = ("application/rss+xml", "application/atom+xml")
 
 
 class _LinkCollector(HTMLParser):
@@ -34,7 +34,10 @@ def discover_feed_urls(html: bytes, page_url: str) -> list[str]:
         pass
     found: list[str] = []
     for href in collector.feeds:
-        absolute = urljoin(page_url, href)
+        try:
+            absolute = urljoin(page_url, href)
+        except ValueError:
+            continue
         if absolute.lower().startswith(("http://", "https://")) and absolute not in found:
             found.append(absolute)
     return found

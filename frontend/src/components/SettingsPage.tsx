@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { api } from "../api/client";
 import type { SettingsOut } from "../api/types";
 import type { Theme } from "../hooks/useTheme";
@@ -11,37 +11,116 @@ interface SettingsPageProps {
   onSaved: () => void;
 }
 
+interface SettingsForm {
+  profile: string;
+  relevance_min_for_discover: string;
+  importance_min_for_daily: string;
+  max_world: string;
+  max_physics_mathematics: string;
+  max_scientific_breakthroughs: string;
+  max_something_different: string;
+  icloud_dir: string;
+}
+
+function toForm(settings: SettingsOut): SettingsForm {
+  return {
+    profile: settings.profile,
+    relevance_min_for_discover: String(settings.relevance_min_for_discover),
+    importance_min_for_daily: String(settings.importance_min_for_daily),
+    max_world: String(settings.max_world),
+    max_physics_mathematics: String(settings.max_physics_mathematics),
+    max_scientific_breakthroughs: String(settings.max_scientific_breakthroughs),
+    max_something_different: String(settings.max_something_different),
+    icloud_dir: settings.icloud_dir,
+  };
+}
+
+function parseIntInRange(raw: string, label: string, min: number, max: number): number | string {
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) return `${label} must be a whole number between ${min} and ${max}.`;
+  const value = Number(trimmed);
+  if (!Number.isInteger(value) || value < min || value > max) {
+    return `${label} must be a whole number between ${min} and ${max}.`;
+  }
+  return value;
+}
+
 export function SettingsPage({ theme, onToggleTheme, notify, onSaved }: SettingsPageProps) {
-  const [form, setForm] = useState<SettingsOut | null>(null);
+  const [form, setForm] = useState<SettingsForm | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const loadController = useRef<AbortController | null>(null);
+  const mounted = useRef(true);
 
-  const load = async () => {
+  const load = useCallback(async () => {
+    loadController.current?.abort();
+    const controller = new AbortController();
+    loadController.current = controller;
     setError(null);
     try {
-      setForm(await api.settings());
+      const settings = await api.settings(controller.signal);
+      if (!mounted.current || controller.signal.aborted) return;
+      setForm(toForm(settings));
     } catch (err) {
+      if (!mounted.current || controller.signal.aborted) return;
       setError(errorMessage(err));
     }
-  };
+  }, []);
 
   useEffect(() => {
+    mounted.current = true;
     void load();
-  }, []);
+    return () => {
+      mounted.current = false;
+      loadController.current?.abort();
+    };
+  }, [load]);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!form) return;
+
+    const fields: Array<[keyof SettingsForm, string, number, number]> = [
+      ["relevance_min_for_discover", "DISCOVER threshold", 0, 10],
+      ["importance_min_for_daily", "DAILY threshold", 0, 10],
+      ["max_world", "World cap", 0, 50],
+      ["max_physics_mathematics", "Physics & Mathematics cap", 0, 50],
+      ["max_scientific_breakthroughs", "Scientific Breakthroughs cap", 0, 50],
+      ["max_something_different", "Something Different cap", 0, 50],
+    ];
+    const parsed: Partial<Record<keyof SettingsOut, number>> = {};
+    for (const [key, label, min, max] of fields) {
+      const result = parseIntInRange(form[key], label, min, max);
+      if (typeof result === "string") {
+        notify(result, "error");
+        return;
+      }
+      parsed[key] = result;
+    }
+
+    const payload: SettingsOut = {
+      profile: form.profile,
+      relevance_min_for_discover: parsed.relevance_min_for_discover!,
+      importance_min_for_daily: parsed.importance_min_for_daily!,
+      max_world: parsed.max_world!,
+      max_physics_mathematics: parsed.max_physics_mathematics!,
+      max_scientific_breakthroughs: parsed.max_scientific_breakthroughs!,
+      max_something_different: parsed.max_something_different!,
+      icloud_dir: form.icloud_dir,
+    };
+
     setSaving(true);
     try {
-      const updated = await api.saveSettings(form);
-      setForm(updated);
+      const updated = await api.saveSettings(payload);
+      if (!mounted.current) return;
+      setForm(toForm(updated));
       notify("Settings and editorial profile saved.");
       onSaved();
     } catch (err) {
+      if (!mounted.current) return;
       notify(errorMessage(err), "error");
     } finally {
-      setSaving(false);
+      if (mounted.current) setSaving(false);
     }
   };
 
@@ -97,10 +176,11 @@ export function SettingsPage({ theme, onToggleTheme, notify, onSaved }: Settings
                   type="number"
                   min={0}
                   max={10}
+                  step={1}
                   className="short"
                   aria-label="DISCOVER threshold"
                   value={form.relevance_min_for_discover}
-                  onChange={(e) => setForm({ ...form, relevance_min_for_discover: Number(e.target.value) })}
+                  onChange={(e) => setForm({ ...form, relevance_min_for_discover: e.target.value })}
                 />
               </label>
               <label>
@@ -109,10 +189,11 @@ export function SettingsPage({ theme, onToggleTheme, notify, onSaved }: Settings
                   type="number"
                   min={0}
                   max={10}
+                  step={1}
                   className="short"
                   aria-label="DAILY threshold"
                   value={form.importance_min_for_daily}
-                  onChange={(e) => setForm({ ...form, importance_min_for_daily: Number(e.target.value) })}
+                  onChange={(e) => setForm({ ...form, importance_min_for_daily: e.target.value })}
                 />
               </label>
             </div>
@@ -128,10 +209,11 @@ export function SettingsPage({ theme, onToggleTheme, notify, onSaved }: Settings
                   type="number"
                   min={0}
                   max={50}
+                  step={1}
                   className="short"
                   aria-label="World cap"
                   value={form.max_world}
-                  onChange={(e) => setForm({ ...form, max_world: Number(e.target.value) })}
+                  onChange={(e) => setForm({ ...form, max_world: e.target.value })}
                 />
               </label>
               <label>
@@ -140,10 +222,11 @@ export function SettingsPage({ theme, onToggleTheme, notify, onSaved }: Settings
                   type="number"
                   min={0}
                   max={50}
+                  step={1}
                   className="short"
                   aria-label="Physics & Mathematics cap"
                   value={form.max_physics_mathematics}
-                  onChange={(e) => setForm({ ...form, max_physics_mathematics: Number(e.target.value) })}
+                  onChange={(e) => setForm({ ...form, max_physics_mathematics: e.target.value })}
                 />
               </label>
               <label>
@@ -152,10 +235,11 @@ export function SettingsPage({ theme, onToggleTheme, notify, onSaved }: Settings
                   type="number"
                   min={0}
                   max={50}
+                  step={1}
                   className="short"
                   aria-label="Scientific Breakthroughs cap"
                   value={form.max_scientific_breakthroughs}
-                  onChange={(e) => setForm({ ...form, max_scientific_breakthroughs: Number(e.target.value) })}
+                  onChange={(e) => setForm({ ...form, max_scientific_breakthroughs: e.target.value })}
                 />
               </label>
               <label>
@@ -164,10 +248,11 @@ export function SettingsPage({ theme, onToggleTheme, notify, onSaved }: Settings
                   type="number"
                   min={0}
                   max={50}
+                  step={1}
                   className="short"
                   aria-label="Something Different cap"
                   value={form.max_something_different}
-                  onChange={(e) => setForm({ ...form, max_something_different: Number(e.target.value) })}
+                  onChange={(e) => setForm({ ...form, max_something_different: e.target.value })}
                 />
               </label>
             </div>

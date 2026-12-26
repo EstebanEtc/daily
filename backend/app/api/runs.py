@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException, Request
 from app.api.deps import DB
 from app.api.models import CollectRequest, CollectStarted, Health, RunOut
 from app.db.migrate import current_version
+from app.pipeline.lock import PipelineFileLock
 
 router = APIRouter(prefix="/api", tags=["collect"])
 
@@ -42,7 +43,7 @@ def start_collection(request: Request, body: CollectRequest | None = None) -> di
     Only one run at a time (409 otherwise, with the active run ID)."""
     run_id, started = request.app.state.collector.start(body.source_ids if body else None, evaluate=bool(body and body.evaluate))
     if not started:
-        raise HTTPException(409, detail={"message": "a collection is already in progress", "run_id": run_id})
+        raise HTTPException(409, detail={"message": "a collection is already in progress", "run_id": run_id or None})
     return {"run_id": run_id}
 
 
@@ -61,8 +62,17 @@ def get_run(run_id: int, db: DB) -> dict:
 
 @router.get("/health", response_model=Health, summary="Application health")
 def health(request: Request, db: DB) -> dict:
+    collecting = request.app.state.collector.is_running()
+    if not collecting:
+        has_running_row = db.execute("SELECT 1 FROM pipeline_runs WHERE status = 'running' LIMIT 1").fetchone() is not None
+        if has_running_row:
+            probe = PipelineFileLock(request.app.state.db_path)
+            if probe.acquire():
+                probe.release()
+            else:
+                collecting = True
     return {
         "status": "ok",
         "schema_version": current_version(db),
-        "collecting": request.app.state.collector.is_running(),
+        "collecting": collecting,
     }

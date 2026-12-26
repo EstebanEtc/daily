@@ -59,7 +59,6 @@ def main() -> int:
     arguments = parser.parse_args()
 
     settings = load_settings()
-    client = make_client(settings["collector"])
     max_articles = settings["collector"]["max_articles_per_feed"]
 
     if arguments.url:
@@ -67,7 +66,8 @@ def main() -> int:
     else:
         targets = [(s["name"], s["feed_url"], s.get("language")) for s in load_sources()["sources"]]
 
-    results = [check(client, name, url, language, max_articles) for name, url, language in targets]
+    with make_client(settings["collector"]) as client:
+        results = [check(client, name, url, language, max_articles) for name, url, language in targets]
     print(f"\n{sum(results)}/{len(results)} usable feeds.")
     return 0 if all(results) else 1
 

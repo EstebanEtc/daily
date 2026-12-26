@@ -110,7 +110,7 @@ def select_daily_candidates(
             JOIN v_article_effective e ON e.article_id = a.id
             LEFT JOIN categories c ON c.key = e.category_key
             LEFT JOIN article_overrides o ON o.article_id = a.id
-            WHERE e.daily = 1 AND {SORT_KEY} >= ?
+            WHERE e.daily = 1 AND (a.prefilter_status != 'rejected' OR e.has_override = 1) AND {SORT_KEY} >= ?
             ORDER BY manual_daily DESC,
                      COALESCE(e.importance_score, 0) DESC,
                      COALESCE(e.relevance_score, 0) DESC,
@@ -171,23 +171,31 @@ def create_issue_snapshot(
     """Store a frozen issue snapshot in the database (without writing HTML files) and return its ``issue_id``."""
     if selection.total_items == 0:
         raise ValueError("cannot create an empty DAILY issue")
-    revision = (
-        connection.execute(
-            "SELECT COALESCE(MAX(revision), 0) + 1 FROM daily_issues WHERE issue_date = ?",
-            (selection.issue_date,),
-        ).fetchone()[0]
-    )
-    cursor = connection.execute(
-        "INSERT INTO daily_issues (issue_date, revision, run_id, generated_at) VALUES (?, ?, ?, ?)",
-        (selection.issue_date, revision, run_id, utc_now_iso()),
-    )
-    issue_id = cursor.lastrowid
-    for section in selection.sections:
-        for rank, item in enumerate(section.items, start=1):
+    started_tx = not connection.in_transaction
+    if started_tx:
+        connection.execute("BEGIN IMMEDIATE")
+    try:
+        revision = (
             connection.execute(
-                """INSERT INTO daily_issue_items (issue_id, article_id, section, rank, reason_snapshot)
-                   VALUES (?, ?, ?, ?, ?)""",
-                (issue_id, item.article_id, section.key, rank, item.reason_snapshot),
-            )
-    connection.commit()
-    return issue_id
+                "SELECT COALESCE(MAX(revision), 0) + 1 FROM daily_issues WHERE issue_date = ?",
+                (selection.issue_date,),
+            ).fetchone()[0]
+        )
+        cursor = connection.execute(
+            "INSERT INTO daily_issues (issue_date, revision, run_id, generated_at) VALUES (?, ?, ?, ?)",
+            (selection.issue_date, revision, run_id, utc_now_iso()),
+        )
+        issue_id = cursor.lastrowid
+        for section in selection.sections:
+            for rank, item in enumerate(section.items, start=1):
+                connection.execute(
+                    """INSERT INTO daily_issue_items (issue_id, article_id, section, rank, reason_snapshot)
+                       VALUES (?, ?, ?, ?, ?)""",
+                    (issue_id, item.article_id, section.key, rank, item.reason_snapshot),
+                )
+        connection.commit()
+        return issue_id
+    except BaseException:
+        if started_tx and connection.in_transaction:
+            connection.rollback()
+        raise

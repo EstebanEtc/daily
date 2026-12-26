@@ -31,7 +31,7 @@ def test_csrf_blocks_bodyless_mutations_from_foreign_origin_or_referer(api):
     assert api.post("/api/daily/generate", headers={"sec-fetch-site": "cross-site"}).status_code == 403
     assert api.post("/api/runs/collect", headers={"referer": "https://evil.example/page"}).status_code == 403
     # Legitimate request from the local UI: allowed
-    assert api.post("/api/daily/generate", headers={"origin": "http://127.0.0.1:8000", "sec-fetch-site": "same-origin"}).status_code == 200
+    assert api.post("/api/daily/generate", headers={"origin": "http://127.0.0.1", "sec-fetch-site": "same-origin"}).status_code == 200
 
 
 def test_static_html_sets_cache_control_no_cache(tmp_path):
@@ -119,11 +119,11 @@ def test_run_py_is_already_running_helper(monkeypatch):
         monkeypatch.setattr(
             run_script.httpx,
             "get",
-            lambda url, timeout: httpx.Response(200, json={"status": "ok"}),
+            lambda url, timeout, trust_env=True: httpx.Response(200, json={"status": "ok"}) if trust_env is False else httpx.Response(500),
         )
         assert run_script.is_already_running("127.0.0.1", 8000) is True
 
-        def fail(_url, timeout):
+        def fail(_url, timeout, trust_env=True):
             raise httpx.ConnectError("refused")
 
         monkeypatch.setattr(run_script.httpx, "get", fail)

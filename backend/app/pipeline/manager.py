@@ -26,17 +26,23 @@ logger = logging.getLogger(__name__)
 
 def fail_interrupted_runs(db_path: Path | str) -> int:
     """On startup: any run still marked 'running' was interrupted (app shutdown). Returns count."""
-    connection = connect(db_path)
+    file_lock = PipelineFileLock(db_path)
+    if not file_lock.acquire():
+        return 0
     try:
-        cursor = connection.execute(
-            "UPDATE pipeline_runs SET status = 'failed', finished_at = ?,"
-            " error = 'interrupted: application stopped during run' WHERE status = 'running'",
-            (utc_now_iso(),),
-        )
-        connection.commit()
-        return cursor.rowcount
+        connection = connect(db_path)
+        try:
+            cursor = connection.execute(
+                "UPDATE pipeline_runs SET status = 'failed', finished_at = ?,"
+                " error = 'interrupted: application stopped during run' WHERE status = 'running'",
+                (utc_now_iso(),),
+            )
+            connection.commit()
+            return cursor.rowcount
+        finally:
+            connection.close()
     finally:
-        connection.close()
+        file_lock.release()
 
 
 class PipelineManager:
@@ -66,7 +72,7 @@ class PipelineManager:
 
     def start(
         self, source_ids: list[int] | None = None, *, collect: bool = True, evaluate: bool = False, limit: int | None = None
-    ) -> tuple[int, bool]:
+    ) -> tuple[int | None, bool]:
         """Start a run. Returns ``(run_id, started)``; if a run is already active, returns its ID and ``False``."""
         if not (collect or evaluate):
             raise ValueError("a run must collect and/or evaluate")
@@ -77,7 +83,7 @@ class PipelineManager:
                 connection = connect(self._db_path)
                 try:
                     row = connection.execute("SELECT id FROM pipeline_runs WHERE status = 'running' ORDER BY id DESC LIMIT 1").fetchone()
-                    return (row["id"] if row else 0), False
+                    return (row["id"] if row else None), False
                 finally:
                     connection.close()
             try:
@@ -114,18 +120,33 @@ class PipelineManager:
             thread.join(timeout)
         return not self.is_running()
 
+    def shutdown(self, timeout: float = 2.0) -> None:
+        """Signal the active run to stop and wait briefly for its worker thread to exit."""
+        with self._lock:
+            self._cancel.set()
+            thread = self._thread
+        if thread is not None and thread.is_alive():
+            thread.join(timeout)
+
     # ------------------------------------------------------------------ thread
 
     def _work(self, run_id: int, source_ids: list[int] | None, collect: bool, evaluate: bool, limit: int | None, cancel: threading.Event) -> None:
-        connection = connect(self._db_path)
+        connection = None
         try:
+            connection = connect(self._db_path)
             if collect:
                 client = self._client_factory()
                 try:
-                    report = collect_all(connection, client, self._settings, run_id=run_id, source_ids=source_ids, finalize=not evaluate)
+                    report = collect_all(
+                        connection, client, self._settings, run_id=run_id, source_ids=source_ids,
+                        finalize=not evaluate, should_cancel=cancel.is_set,
+                    )
                 finally:
                     client.close()
                 if not evaluate:
+                    return
+                if report.status == "cancelled":
+                    finish_run(connection, run_id, "cancelled", note="collection cancelled")
                     return
                 if report.status == "failed":
                     finish_run(connection, run_id, "failed", error="all sources failed")
@@ -136,12 +157,14 @@ class PipelineManager:
             self._evaluate(connection, run_id, chained=collect, limit=limit, cancel=cancel)
         except Exception as error:  # unexpected bug: log it and fail the run instead of leaving it 'running'
             logger.exception("run %s interrupted by an error", run_id)
-            connection.rollback()
-            row = connection.execute("SELECT status FROM pipeline_runs WHERE id = ?", (run_id,)).fetchone()
-            if row is not None and row["status"] == "running":
-                finish_run(connection, run_id, "failed", error=repr(error))
+            if connection is not None:
+                connection.rollback()
+                row = connection.execute("SELECT status FROM pipeline_runs WHERE id = ?", (run_id,)).fetchone()
+                if row is not None and row["status"] == "running":
+                    finish_run(connection, run_id, "failed", error=repr(error))
         finally:
-            connection.close()
+            if connection is not None:
+                connection.close()
             self._file_lock.release()
 
     def _evaluate(self, connection, run_id: int, chained: bool, limit: int | None, cancel: threading.Event) -> None:

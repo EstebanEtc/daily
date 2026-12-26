@@ -34,17 +34,20 @@ export function usePagedArticles<T extends ArticleOut>(
   });
   const lastFilter = useRef<string | null>(null);
   const generation = useRef(0);
+  const moreController = useRef<AbortController | null>(null);
   const stateRef = useRef(state);
   stateRef.current = state;
   const fetchRef = useRef(fetchPage);
   fetchRef.current = fetchPage;
 
   useEffect(() => {
+    moreController.current?.abort();
+    moreController.current = null;
+    generation.current += 1;
     if (!enabled) return;
     const controller = new AbortController();
     const sameFilter = lastFilter.current === filter;
     lastFilter.current = filter;
-    generation.current += 1;
     setState((previous) => ({
       items: sameFilter ? previous.items : [],
       nextCursor: sameFilter ? previous.nextCursor : null,
@@ -55,24 +58,32 @@ export function usePagedArticles<T extends ArticleOut>(
     }));
     fetchRef
       .current(null, controller.signal)
-      .then((page) =>
-        setState({ items: page.items, nextCursor: page.next_cursor, status: "ready", error: null, loadingMore: false, moreError: null }),
-      )
+      .then((page) => {
+        if (controller.signal.aborted) return;
+        setState({ items: page.items, nextCursor: page.next_cursor, status: "ready", error: null, loadingMore: false, moreError: null });
+      })
       .catch((error) => {
         if (controller.signal.aborted) return;
         setState((previous) => ({ ...previous, status: "error", error: errorMessage(error) }));
       });
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      moreController.current?.abort();
+      moreController.current = null;
+    };
   }, [filter, version, enabled]);
 
   const loadMore = useCallback(async () => {
     const current = stateRef.current;
     if (!current.nextCursor || current.loadingMore || current.status !== "ready") return;
     const started = generation.current;
+    moreController.current?.abort();
+    const controller = new AbortController();
+    moreController.current = controller;
     setState((previous) => ({ ...previous, loadingMore: true, moreError: null }));
     try {
-      const page = await fetchRef.current(current.nextCursor);
-      if (started !== generation.current) return;
+      const page = await fetchRef.current(current.nextCursor, controller.signal);
+      if (started !== generation.current || controller.signal.aborted) return;
       setState((previous) => ({
         ...previous,
         items: [...previous.items, ...page.items.filter((item) => !previous.items.some((known) => known.id === item.id))],
@@ -80,8 +91,10 @@ export function usePagedArticles<T extends ArticleOut>(
         loadingMore: false,
       }));
     } catch (error) {
-      if (started !== generation.current) return;
+      if (started !== generation.current || controller.signal.aborted) return;
       setState((previous) => ({ ...previous, loadingMore: false, moreError: errorMessage(error) }));
+    } finally {
+      if (moreController.current === controller) moreController.current = null;
     }
   }, []);
 

@@ -22,11 +22,12 @@ class EvalRecord:
     evaluation: Evaluation | None = None
     error: str | None = None
     raw: str | None = None             # last raw response, for diagnosing failures
+    last_was_technical: bool | None = None
 
     @property
     def technical_failure(self) -> bool:
         """Failure without any model response (unreachable, timeout): distinct from an invalid response."""
-        return not self.ok and self.raw is None
+        return not self.ok and (self.last_was_technical if self.last_was_technical is not None else self.raw is None)
 
     def to_dict(self) -> dict:
         """JSON form, to rescore results later without calling the model again."""
@@ -59,16 +60,19 @@ def evaluate_article(
     prompt_tokens = output_tokens = 0
     error: str | None = None
     raw: str | None = None
+    last_was_technical: bool | None = None
 
     for attempt in range(1, max_attempts + 1):
         try:
             result = chat(conversation)
         except LLMError as exc:
             error = str(exc)
+            last_was_technical = True
             continue
         prompt_tokens += result.prompt_tokens
         output_tokens += result.output_tokens
         raw = result.content
+        last_was_technical = False
         try:
             evaluation = parse_evaluation(raw, categories, scale_max)
         except EvaluationError as exc:
@@ -85,10 +89,10 @@ def evaluate_article(
         return EvalRecord(
             article_id=article_id, ok=True, first_try_ok=attempt == 1, attempts=attempt,
             latency_ms=int((time.monotonic() - started) * 1000), prompt_tokens=prompt_tokens,
-            output_tokens=output_tokens, evaluation=evaluation, raw=raw,
+            output_tokens=output_tokens, evaluation=evaluation, raw=raw, last_was_technical=False,
         )
     return EvalRecord(
         article_id=article_id, ok=False, first_try_ok=False, attempts=max_attempts,
         latency_ms=int((time.monotonic() - started) * 1000), prompt_tokens=prompt_tokens,
-        output_tokens=output_tokens, error=error, raw=raw,
+        output_tokens=output_tokens, error=error, raw=raw, last_was_technical=last_was_technical,
     )

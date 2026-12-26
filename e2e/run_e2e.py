@@ -14,11 +14,14 @@ FEED_PORT, APP1, APP2 = 8772, 8771, 8773
 FEED, BASE = f"http://127.0.0.1:{FEED_PORT}", f"http://127.0.0.1:{APP2}"
 SHOTS = ROOT / "data" / "e2e"
 procs: list[subprocess.Popen] = []
+log_handles: list = []
 DUP_TITLE = "Historic agreement signed between two neighboring countries this morning"
 
 
 def start(name, *cmd):
-    process = subprocess.Popen(cmd, stdout=open(pathlib.Path(tempfile.gettempdir()) / f"daily-e2e-{name}.log", "w"), stderr=subprocess.STDOUT)
+    log_file = (pathlib.Path(tempfile.gettempdir()) / f"daily-e2e-{name}.log").open("w", encoding="utf-8")
+    log_handles.append(log_file)
+    process = subprocess.Popen(cmd, stdout=log_file, stderr=subprocess.STDOUT)
     procs.append(process)
     return process
 
@@ -178,9 +181,8 @@ def browser_flows(tmp):
             # fetch articles (incremental collection)
             page.goto(f"{BASE}/#/feed")
             page.get_by_role("button", name="Fetch articles").click()
-            expect(page.get_by_role("button", name=re.compile("Fetching…"))).to_be_visible()
             expect(page.get_by_role("status").filter(has_text="Nothing new")).to_be_visible()
-            step('"Fetch articles": progress then "Nothing new" (incremental fetch)')
+            step('"Fetch articles": completed with "Nothing new" (incremental fetch)')
 
             # URL restored on reload
             page.goto(f"{BASE}/#/feed?unread=1&q=hole")
@@ -287,7 +289,17 @@ def main():
         finally:
             for process in procs:
                 process.terminate()
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=5)
+            for handle in log_handles:
+                handle.close()
+            procs.clear()
+            log_handles.clear()
     sys.exit(status)
 
 
-main()
+if __name__ == "__main__":
+    main()

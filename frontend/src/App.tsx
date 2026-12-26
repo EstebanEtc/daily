@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api/client";
-import type { ArticleOut, DailyIssueItemOut, MarkReadRequest } from "./api/types";
+import type { ArticleEvaluation, ArticleOut, DailyIssueItemOut, MarkReadRequest } from "./api/types";
 import { ArticleList } from "./components/ArticleList";
 import { ArticleReader } from "./components/ArticleReader";
 import { DailyPage } from "./components/DailyPage";
@@ -40,13 +40,16 @@ export default function App({ pollIntervalMs = 1000, searchDebounceMs = 300 }: A
   const { aiStatus, refresh: refreshAiStatus } = useAiStatus();
   const toasts = useToasts();
   const [version, setVersion] = useState(0);
+  const [discoverCategoriesTick, setDiscoverCategoriesTick] = useState(0);
   const feed = useFeed(route, version);
-  const discover = useDiscover(route, version);
+  const discover = useDiscover(route, version, 50, discoverCategoriesTick);
   const daily = useDaily(route.page === "daily", route.issueId);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [evaluationBusy, setEvaluationBusy] = useState(false);
   const searchRef = useRef<HTMLInputElement | null>(null);
+  const routePageRef = useRef(route.page);
+  routePageRef.current = route.page;
 
   const { refresh: refreshSidebar, refreshCounts } = sidebar;
   const { push } = toasts;
@@ -63,69 +66,106 @@ export default function App({ pollIntervalMs = 1000, searchDebounceMs = 300 }: A
   );
 
   // Search: input is applied to the hash URL after a short delay.
-  const [searchText, setSearchText] = useState(route.q);
+  const [searchText, setSearchText] = useState(route.page === "feed" || route.page === "discover" ? route.q : "");
   const debouncedSearch = useDebounced(searchText, searchDebounceMs);
   useEffect(() => {
+    if (routePageRef.current !== "feed" && routePageRef.current !== "discover") return;
     // Intentionally depends only on the debounced input: external navigation must not reapply it.
     if (debouncedSearch.trim() !== route.q.trim()) navigate((current) => ({ ...current, q: debouncedSearch.trim() }), { replace: true });
   }, [debouncedSearch]);
-  useEffect(() => setSearchText(route.q), [route.q]);
+  useEffect(() => {
+    setSearchText(route.page === "feed" || route.page === "discover" ? route.q : "");
+  }, [route.q, route.page]);
 
   // Changing view or filter closes the selected article.
   const activeKey = route.page === "discover" ? `discover:${discoverKey(route)}` : `feed:${feedKey(route)}`;
   useEffect(() => setSelectedId(null), [activeKey, route.page]);
 
+  // Escape closes the mobile drawer or the mobile fullscreen reader overlay.
+  useEffect(() => {
+    if (!drawerOpen && selectedId === null) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (drawerOpen) {
+        setDrawerOpen(false);
+      } else if (selectedId !== null && window.matchMedia?.("(max-width: 860px)").matches) {
+        setSelectedId(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [drawerOpen, selectedId]);
+
   const isDiscover = route.page === "discover";
   const activeList = isDiscover ? discover : feed;
   const selected: ArticleOut | null = activeList.items.find((item) => item.id === selectedId) ?? null;
-  const { detail, patchEvaluation } = useArticleDetail(selected?.id ?? null);
+  const { detail, patchEvaluation } = useArticleDetail(selected?.id ?? null, version);
 
   // ------------------------------------------------------------ actions
 
-  const setRead = useCallback(
-    async (article: ArticleOut, isRead: boolean) => {
-      activeList.patchItem(article.id, { is_read: isRead });
+  type ArticleLike = Pick<ArticleOut, "id" | "url" | "is_read" | "is_favorite">;
+  type PatchFn = (id: number, patch: Partial<Pick<ArticleOut, "is_read" | "is_favorite">>) => void;
+
+  const setItemRead = useCallback(
+    async (article: ArticleLike, isRead: boolean, patch: PatchFn, refreshDiscoverCategories = false) => {
+      patch(article.id, { is_read: isRead });
       try {
         await api.patchState(article.id, { is_read: isRead });
         void refreshCounts();
+        if (refreshDiscoverCategories) setDiscoverCategoriesTick((current) => current + 1);
       } catch (error) {
-        activeList.patchItem(article.id, { is_read: !isRead });
+        patch(article.id, { is_read: !isRead });
         push(errorMessage(error), "error");
       }
     },
-    [activeList.patchItem, refreshCounts, push],
+    [refreshCounts, push],
   );
 
-  const toggleFavorite = useCallback(
-    async (article: ArticleOut) => {
+  const toggleItemFavorite = useCallback(
+    async (article: ArticleLike, patch: PatchFn, refreshDiscoverCategories = false) => {
       const next = !article.is_favorite;
-      activeList.patchItem(article.id, { is_favorite: next });
+      patch(article.id, { is_favorite: next });
       try {
         await api.patchState(article.id, { is_favorite: next });
         void refreshCounts();
+        if (refreshDiscoverCategories) setDiscoverCategoriesTick((current) => current + 1);
       } catch (error) {
-        activeList.patchItem(article.id, { is_favorite: !next });
+        patch(article.id, { is_favorite: !next });
         push(errorMessage(error), "error");
       }
     },
-    [activeList.patchItem, refreshCounts, push],
+    [refreshCounts, push],
   );
 
   /** Opens the original article in a new tab: this action marks it as read. */
-  const openArticle = useCallback(
-    (article: ArticleOut) => {
+  const openItemArticle = useCallback(
+    (article: ArticleLike, patch: PatchFn, refreshDiscoverCategories = false) => {
       if (!isSafeUrl(article.url)) {
         push("This article's URL is not valid.", "error");
         return;
       }
       window.open(article.url, "_blank", "noopener,noreferrer");
-      if (!article.is_read) void setRead(article, true);
+      if (!article.is_read) void setItemRead(article, true, patch, refreshDiscoverCategories);
     },
-    [setRead, push],
+    [setItemRead, push],
+  );
+
+  const shouldRefreshDiscoverCategories = isDiscover && (route.unread || route.favorites);
+  const setRead = useCallback(
+    (article: ArticleOut, isRead: boolean) => setItemRead(article, isRead, activeList.patchItem, shouldRefreshDiscoverCategories),
+    [setItemRead, activeList.patchItem, shouldRefreshDiscoverCategories],
+  );
+  const toggleFavorite = useCallback(
+    (article: ArticleOut) => toggleItemFavorite(article, activeList.patchItem, shouldRefreshDiscoverCategories),
+    [toggleItemFavorite, activeList.patchItem, shouldRefreshDiscoverCategories],
+  );
+  const openArticle = useCallback(
+    (article: ArticleOut) => openItemArticle(article, activeList.patchItem, shouldRefreshDiscoverCategories),
+    [openItemArticle, activeList.patchItem, shouldRefreshDiscoverCategories],
   );
 
   const runEvaluationAction = useCallback(
-    async (articleId: number, request: () => Promise<ReturnType<typeof api.putOverride> extends Promise<infer R> ? R : never>) => {
+    async (articleId: number, request: () => Promise<ArticleEvaluation>) => {
       setEvaluationBusy(true);
       try {
         const updated = await request();
@@ -186,7 +226,7 @@ export default function App({ pollIntervalMs = 1000, searchDebounceMs = 300 }: A
       o: () => selected && openArticle(selected),
       "/": () => searchRef.current?.focus(),
     },
-    route.page === "feed" || route.page === "discover",
+    (route.page === "feed" || route.page === "discover") && !drawerOpen,
   );
 
   // ------------------------------------------------------------ rendering
@@ -205,7 +245,7 @@ export default function App({ pollIntervalMs = 1000, searchDebounceMs = 300 }: A
   );
   const feedEmptyMessage = feedFiltered
     ? "No articles match these filters."
-    : sidebar.sources.length === 0
+    : sidebar.loaded && sidebar.sources.length === 0
       ? 'No sources yet. Open "Manage sources" to add one.'
       : 'No articles yet. Click "Fetch articles" to collect from your sources.';
 
@@ -217,57 +257,29 @@ export default function App({ pollIntervalMs = 1000, searchDebounceMs = 300 }: A
     : 'No relevant articles yet. Click "Fetch articles" or "Evaluate" to analyze your recent articles.';
 
   const setDailyRead = useCallback(
-    async (item: DailyIssueItemOut, isRead: boolean) => {
-      daily.patchItem(item.id, { is_read: isRead });
-      try {
-        await api.patchState(item.id, { is_read: isRead });
-        void refreshCounts();
-      } catch (error) {
-        daily.patchItem(item.id, { is_read: !isRead });
-        push(errorMessage(error), "error");
-      }
-    },
-    [daily.patchItem, refreshCounts, push],
+    (item: DailyIssueItemOut, isRead: boolean) => setItemRead(item, isRead, daily.patchItem),
+    [setItemRead, daily.patchItem],
   );
-
   const toggleDailyFavorite = useCallback(
-    async (item: DailyIssueItemOut) => {
-      const next = !item.is_favorite;
-      daily.patchItem(item.id, { is_favorite: next });
-      try {
-        await api.patchState(item.id, { is_favorite: next });
-        void refreshCounts();
-      } catch (error) {
-        daily.patchItem(item.id, { is_favorite: !next });
-        push(errorMessage(error), "error");
-      }
-    },
-    [daily.patchItem, refreshCounts, push],
+    (item: DailyIssueItemOut) => toggleItemFavorite(item, daily.patchItem),
+    [toggleItemFavorite, daily.patchItem],
   );
-
   const openDailyArticle = useCallback(
-    (item: DailyIssueItemOut) => {
-      if (!isSafeUrl(item.url)) {
-        push("This article's URL is not valid.", "error");
-        return;
-      }
-      window.open(item.url, "_blank", "noopener,noreferrer");
-      if (!item.is_read) void setDailyRead(item, true);
-    },
-    [setDailyRead, push],
+    (item: DailyIssueItemOut) => openItemArticle(item, daily.patchItem),
+    [openItemArticle, daily.patchItem],
   );
 
   const handleGenerateDaily = useCallback(async () => {
     try {
       const result = await daily.generate();
       push(result.message);
-      if (result.created && result.issue) {
-        navigate({ ...route, page: "daily", issueId: result.issue.id }, { replace: true });
+      if (result.created && result.issue && routePageRef.current === "daily") {
+        navigate((current) => ({ ...current, page: "daily", issueId: result.issue!.id }), { replace: true });
       }
     } catch (error) {
       push(errorMessage(error), "error");
     }
-  }, [daily.generate, push, navigate, route]);
+  }, [daily.generate, push, navigate]);
 
   const handleExportDaily = useCallback(async (issueId: number) => {
     try {
@@ -303,7 +315,13 @@ export default function App({ pollIntervalMs = 1000, searchDebounceMs = 300 }: A
   return (
     <div className="app" data-reader={selected !== null}>
       <header className="topbar">
-        <button type="button" className="menu" aria-label="Open menu" aria-expanded={drawerOpen} onClick={() => setDrawerOpen(!drawerOpen)}>
+        <button
+          type="button"
+          className="menu"
+          aria-label={drawerOpen ? "Close menu" : "Open menu"}
+          aria-expanded={drawerOpen}
+          onClick={() => setDrawerOpen(!drawerOpen)}
+        >
           ☰
         </button>
         <span className="brand">
@@ -353,20 +371,21 @@ export default function App({ pollIntervalMs = 1000, searchDebounceMs = 300 }: A
             status={daily.status}
             error={daily.error}
             generating={daily.generating}
+            exporting={daily.exporting}
             onSelectIssue={(issueId) => navigate({ ...route, page: "daily", issueId })}
             onGenerate={() => void handleGenerateDaily()}
             onExport={(issueId) => void handleExportDaily(issueId)}
             onOpenArticle={openDailyArticle}
             onToggleRead={(item) => void setDailyRead(item, !item.is_read)}
             onToggleFavorite={(item) => void toggleDailyFavorite(item)}
-            onRetry={() => navigate({ ...route, page: "daily" })}
+            onRetry={daily.retry}
           />
         )}
 
         {route.page === "discover" && (
           <div className="feed">
             <section className="list-pane" aria-label="Relevant articles">
-              <h1 className="pane-title">DISCOVER</h1>
+              {selected ? <h2 className="pane-title">DISCOVER</h2> : <h1 className="pane-title">DISCOVER</h1>}
               <DiscoverFilterBar
                 route={route}
                 sources={sidebar.sources}
@@ -398,7 +417,7 @@ export default function App({ pollIntervalMs = 1000, searchDebounceMs = 300 }: A
         {route.page === "feed" && (
           <div className="feed">
             <section className="list-pane" aria-label="Article list">
-              <h1 className="pane-title">{title}</h1>
+              {selected ? <h2 className="pane-title">{title}</h2> : <h1 className="pane-title">{title}</h1>}
               <FilterBar
                 route={route}
                 categories={sidebar.categories}

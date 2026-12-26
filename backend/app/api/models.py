@@ -1,10 +1,9 @@
 """API request and response models (validation + automatic OpenAPI documentation)."""
 from __future__ import annotations
 
-import re
 from typing import Annotated
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
 # Lowercase BEFORE pattern validation: "FR" is accepted and stored as "fr".
@@ -219,6 +218,7 @@ class PreviewOut(BaseModel):
     sample: list[PreviewSample]
     warning: str | None
     existing_source_id: int | None
+    existing_source_archived: bool = False
 
 
 # ------------------------------------------------------------------ collection
@@ -434,3 +434,17 @@ class SettingsPut(BaseModel):
     max_scientific_breakthroughs: int | None = Field(default=None, ge=0, le=50)
     max_something_different: int | None = Field(default=None, ge=0, le=50)
     icloud_dir: str | None = Field(default=None, max_length=1000)
+
+    @field_validator("profile")
+    @classmethod
+    def _profile_not_blank(cls, value: str | None) -> str | None:
+        if value is not None and not value.strip():
+            raise ValueError("profile cannot be blank")
+        return value
+
+    @field_validator("icloud_dir")
+    @classmethod
+    def _icloud_dir_no_control_chars(cls, value: str | None) -> str | None:
+        if value is not None and any(ord(c) < 0x20 or ord(c) == 0x7f for c in value):
+            raise ValueError("icloud_dir cannot contain control characters")
+        return value

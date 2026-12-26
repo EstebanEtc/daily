@@ -13,6 +13,8 @@ import re
 from pathlib import Path
 
 MAX_DESCRIPTION_CHARS = 1200
+MAX_TITLE_CHARS = 400
+MAX_SOURCE_CHARS = 120
 
 # Repetitive boilerplate added by some feeds around the real description.
 _BOILERPLATE_PATTERNS = (
@@ -20,6 +22,12 @@ _BOILERPLATE_PATTERNS = (
     re.compile(r"\s*The post .{0,300}? appeared first on .{0,100}$", re.DOTALL),
 )
 _DELIMITER = re.compile(r"</?\s*article\b[^>]*>?", re.IGNORECASE)
+_PLACEHOLDER = re.compile(r"\{\{(\w+)\}\}")
+
+
+def _clip(text: str, max_chars: int) -> str:
+    text = text.strip()
+    return text if len(text) <= max_chars else text[:max_chars].rstrip() + "…"
 
 
 def load_text(path: Path) -> str:
@@ -69,12 +77,15 @@ def format_categories(categories: list[dict]) -> str:
 
 def format_article_block(article: dict) -> str:
     """<article> block containing only the article data (title, source, date, description)."""
+    title = neutralize_delimiters(_clip(article["title"], MAX_TITLE_CHARS))
+    source = neutralize_delimiters(_clip(article.get("source_name") or "unknown", MAX_SOURCE_CHARS))
+    published = neutralize_delimiters(_clip(str(article.get("published_at") or "unknown"), 64))
     description = neutralize_delimiters(clean_description_for_prompt(article.get("description")))
     lines = [
         "<article>",
-        f"Title: {neutralize_delimiters(article['title'])}",
-        f"Source: {neutralize_delimiters(article.get('source_name') or 'unknown')}",
-        f"Date: {article.get('published_at') or 'unknown'}",
+        f"Title: {title}",
+        f"Source: {source or 'unknown'}",
+        f"Date: {published or 'unknown'}",
         f"Description: {description or '(none)'}",
         "</article>",
     ]
@@ -85,13 +96,22 @@ def build_messages(
     template: str, profile: str, categories: list[dict], article: dict, scale_max: int = 10
 ) -> list[dict]:
     """Messages (system + user) to evaluate an article."""
-    system = (
-        template.replace("{{scale_description}}", scale_description(scale_max))
-        .replace("{{profile}}", profile.strip())
-        .replace("{{categories}}", format_categories(categories))
-    )
-    if "{{" in system:
+    values = {
+        "scale_description": scale_description(scale_max),
+        "profile": profile.strip(),
+        "categories": format_categories(categories),
+    }
+
+    if "{{" in _PLACEHOLDER.sub("", template):
         raise ValueError("prompt template contains an unresolved placeholder")
+
+    def _replace(match: re.Match[str]) -> str:
+        key = match.group(1)
+        if key not in values:
+            raise ValueError("prompt template contains an unresolved placeholder")
+        return values[key]
+
+    system = _PLACEHOLDER.sub(_replace, template)
     return [
         {"role": "system", "content": system},
         {"role": "user", "content": "Evaluate the following article.\n\n" + format_article_block(article)},

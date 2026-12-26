@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent, type KeyboardEvent } 
 import { ApiError, api } from "../api/client";
 import type { FolderOut, PreviewOut, SourceOut, SourcePatch } from "../api/types";
 import { errorMessage } from "../lib/errors";
-import { formatRelative, plural } from "../lib/format";
+import { formatRelative, isSafeUrl, plural } from "../lib/format";
 
 type Notify = (message: string, kind?: "info" | "error") => void;
 
@@ -44,14 +44,29 @@ function commitOnEnter(event: KeyboardEvent<HTMLInputElement>) {
 
 // ------------------------------------------------------------------ folders
 
-function FolderRow({ folder, onRename, onDelete }: { folder: FolderOut; onRename: (name: string) => void; onDelete: () => void }) {
+function FolderRow({
+  folder,
+  busy,
+  onRename,
+  onDelete,
+}: {
+  folder: FolderOut;
+  busy: boolean;
+  onRename: (name: string) => Promise<boolean>;
+  onDelete: () => void;
+}) {
   const [name, setName] = useState(folder.name);
   useEffect(() => setName(folder.name), [folder.name]);
 
   const commit = () => {
     const trimmed = name.trim();
-    if (!trimmed) setName(folder.name);
-    else if (trimmed !== folder.name) onRename(trimmed);
+    if (!trimmed) {
+      setName(folder.name);
+    } else if (trimmed !== folder.name) {
+      void onRename(trimmed).then((ok) => {
+        if (!ok) setName(folder.name);
+      });
+    }
   };
 
   return (
@@ -65,7 +80,7 @@ function FolderRow({ folder, onRename, onDelete }: { folder: FolderOut; onRename
         maxLength={80}
       />
       <span className="muted">{plural(folder.source_count, "source")}</span>
-      <button type="button" className="danger" onClick={onDelete} aria-label={`Delete folder ${folder.name}`}>
+      <button type="button" className="danger" disabled={busy} onClick={onDelete} aria-label={`Delete folder ${folder.name}`}>
         Delete
       </button>
     </li>
@@ -74,31 +89,38 @@ function FolderRow({ folder, onRename, onDelete }: { folder: FolderOut; onRename
 
 function FoldersPanel({ folders, onChanged, notify }: Pick<SourcesPageProps, "folders" | "onChanged" | "notify">) {
   const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
 
-  const run = async (action: () => Promise<unknown>, success: string) => {
+  const run = async (action: () => Promise<unknown>, success: string): Promise<boolean> => {
+    setBusy(true);
+    let ok = false;
     try {
       await action();
       notify(success);
+      ok = true;
     } catch (error) {
       notify(errorMessage(error), "error");
+    } finally {
+      setBusy(false);
     }
     await onChanged();
+    return ok;
   };
 
-  const create = (event: FormEvent) => {
+  const create = async (event: FormEvent) => {
     event.preventDefault();
     const trimmed = name.trim();
-    if (!trimmed) return;
-    setName("");
-    void run(() => api.createFolder(trimmed), `Folder "${trimmed}" created.`);
+    if (!trimmed || busy) return;
+    const ok = await run(() => api.createFolder(trimmed), `Folder "${trimmed}" created.`);
+    if (ok) setName("");
   };
 
   return (
     <section className="panel" aria-labelledby="folders-title">
       <h2 id="folders-title">Folders</h2>
-      <form className="inline-form" onSubmit={create}>
+      <form className="inline-form" onSubmit={(event) => void create(event)}>
         <input value={name} onChange={(event) => setName(event.target.value)} placeholder="New folder name" aria-label="New folder name" maxLength={80} />
-        <button type="submit" disabled={!name.trim()}>Create</button>
+        <button type="submit" disabled={busy || !name.trim()}>Create</button>
       </form>
       {folders.length === 0 ? (
         <p className="muted">No folders yet. Folders group your sources in the sidebar.</p>
@@ -108,7 +130,8 @@ function FoldersPanel({ folders, onChanged, notify }: Pick<SourcesPageProps, "fo
             <FolderRow
               key={folder.id}
               folder={folder}
-              onRename={(newName) => void run(() => api.patchFolder(folder.id, { name: newName }), `Folder renamed to "${newName}".`)}
+              busy={busy}
+              onRename={(newName) => run(() => api.patchFolder(folder.id, { name: newName }), `Folder renamed to "${newName}".`)}
               onDelete={() => {
                 if (window.confirm(`Delete folder "${folder.name}"? Its sources and articles will be kept (unfiled).`)) {
                   void run(() => api.deleteFolder(folder.id), `Folder "${folder.name}" deleted.`);
@@ -192,15 +215,18 @@ function AddSourcePanel({ folders, onChanged, notify, onCollect }: Omit<SourcesP
     }
   };
 
-  const restore = async () => {
-    if (restorable === null) return;
+  const restore = async (sourceId: number) => {
+    setBusy(true);
+    setError(null);
     try {
-      await api.patchSource(restorable, { archived: false });
+      await api.patchSource(sourceId, { archived: false });
       reset();
       await onChanged();
       notify("Source restored.");
     } catch (failure) {
       setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -224,7 +250,7 @@ function AddSourcePanel({ folders, onChanged, notify, onCollect }: Omit<SourcesP
           {restorable !== null && (
             <>
               {" "}
-              <button type="button" onClick={() => void restore()}>Restore archived source</button>
+              <button type="button" disabled={busy} onClick={() => void restore(restorable)}>Restore archived source</button>
             </>
           )}
         </p>
@@ -246,7 +272,16 @@ function AddSourcePanel({ folders, onChanged, notify, onCollect }: Omit<SourcesP
           {preview.warning && <p className="muted">Warning: {preview.warning}</p>}
 
           {preview.existing_source_id !== null ? (
-            <p className="error" role="status">This source is already in your list (or among archived sources).</p>
+            preview.existing_source_archived ? (
+              <p className="error" role="status">
+                This source is archived.{" "}
+                <button type="button" disabled={busy} onClick={() => void restore(preview.existing_source_id!)}>
+                  Restore archived source
+                </button>
+              </p>
+            ) : (
+              <p className="error" role="status">This source is already in your list.</p>
+            )
           ) : (
             <div className="add-fields">
               <label>
@@ -284,7 +319,7 @@ interface RowProps {
   source: SourceOut;
   folders: FolderOut[];
   notify: Notify;
-  onPatch: (source: SourceOut, patch: SourcePatch) => void;
+  onPatch: (source: SourceOut, patch: SourcePatch) => Promise<boolean>;
   onArchive: (source: SourceOut) => void;
 }
 
@@ -296,8 +331,13 @@ function SourceRow({ source, folders, notify, onPatch, onArchive }: RowProps) {
 
   const commitName = () => {
     const trimmed = name.trim();
-    if (!trimmed) setName(source.name);
-    else if (trimmed !== source.name) onPatch(source, { name: trimmed });
+    if (!trimmed) {
+      setName(source.name);
+    } else if (trimmed !== source.name) {
+      void onPatch(source, { name: trimmed }).then((ok) => {
+        if (!ok) setName(source.name);
+      });
+    }
   };
   const commitLanguage = () => {
     const parsed = normalizeLanguage(language);
@@ -305,7 +345,9 @@ function SourceRow({ source, folders, notify, onPatch, onArchive }: RowProps) {
       notify("Language must be a two-letter code (for example en or fr).", "error");
       setLanguage(source.language ?? "");
     } else if (parsed !== source.language) {
-      onPatch(source, { language: parsed });
+      void onPatch(source, { language: parsed }).then((ok) => {
+        if (!ok) setLanguage(source.language ?? "");
+      });
     }
   };
 
@@ -313,7 +355,11 @@ function SourceRow({ source, folders, notify, onPatch, onArchive }: RowProps) {
     <tr className={source.is_active ? undefined : "inactive"}>
       <td>
         <input value={name} aria-label={`Name of ${source.name}`} onChange={(event) => setName(event.target.value)} onBlur={commitName} onKeyDown={commitOnEnter} maxLength={120} />
-        <a className="feed-url" href={source.feed_url} target="_blank" rel="noopener noreferrer" title="Feed URL">{source.feed_url}</a>
+        {isSafeUrl(source.feed_url) ? (
+          <a className="feed-url" href={source.feed_url} target="_blank" rel="noopener noreferrer" title="Feed URL">{source.feed_url}</a>
+        ) : (
+          <span className="feed-url" title="Feed URL">{source.feed_url}</span>
+        )}
       </td>
       <td data-label="Language">
         <input value={language} className="short" aria-label={`Language of ${source.name}`} onChange={(event) => setLanguage(event.target.value)} onBlur={commitLanguage} onKeyDown={commitOnEnter} maxLength={5} />
@@ -372,13 +418,30 @@ function SourcesTable(props: Omit<RowProps, "source"> & { sources: SourceOut[] }
 function ArchivedSources({ refreshKey, onRestore, notify }: { refreshKey: number; onRestore: (source: SourceOut) => void; notify: Notify }) {
   const [open, setOpen] = useState(false);
   const [archived, setArchived] = useState<SourceOut[] | null>(null);
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (!open) return;
+    let cancelled = false;
+    const controller = new AbortController();
+    setLoading(true);
     api
-      .sources(true)
-      .then((all) => setArchived(all.filter((source) => source.archived_at)))
-      .catch((error) => notify(errorMessage(error), "error"));
+      .sources(true, controller.signal)
+      .then((all) => {
+        if (cancelled || controller.signal.aborted) return;
+        setArchived(all.filter((source) => source.archived_at));
+      })
+      .catch((error) => {
+        if (cancelled || controller.signal.aborted) return;
+        notify(errorMessage(error), "error");
+      })
+      .finally(() => {
+        if (!cancelled && !controller.signal.aborted) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
   }, [open, refreshKey, notify]);
 
   return (
@@ -387,6 +450,7 @@ function ArchivedSources({ refreshKey, onRestore, notify }: { refreshKey: number
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
         {open ? "Hide archived sources" : "Show archived sources"}
       </button>
+      {open && loading && !archived && <p className="muted" role="status">Loading…</p>}
       {open && archived && (
         archived.length === 0 ? (
           <p className="muted">No archived sources.</p>
@@ -415,13 +479,16 @@ export function SourcesPage({ folders, sources, onChanged, notify, onCollect }: 
   }, [onChanged]);
 
   const patchSource = useCallback(
-    async (source: SourceOut, patch: SourcePatch) => {
+    async (source: SourceOut, patch: SourcePatch): Promise<boolean> => {
+      let ok = false;
       try {
         await api.patchSource(source.id, patch);
+        ok = true;
       } catch (error) {
         notify(errorMessage(error), "error");
       }
       await refresh();  // on error, also resets the display to the actual state
+      return ok;
     },
     [notify, refresh],
   );
@@ -452,7 +519,7 @@ export function SourcesPage({ folders, sources, onChanged, notify, onCollect }: 
       <FoldersPanel folders={folders} onChanged={refresh} notify={notify} />
       <section className="panel" aria-labelledby="sources-title">
         <h2 id="sources-title">Sources ({sources.length})</h2>
-        <SourcesTable sources={sources} folders={folders} notify={notify} onPatch={(source, patch) => void patchSource(source, patch)} onArchive={(source) => void archive(source)} />
+        <SourcesTable sources={sources} folders={folders} notify={notify} onPatch={patchSource} onArchive={(source) => void archive(source)} />
       </section>
       <ArchivedSources refreshKey={archivedVersion} onRestore={restore} notify={notify} />
     </div>

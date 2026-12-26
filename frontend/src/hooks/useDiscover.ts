@@ -5,7 +5,7 @@ import { discoverKey, type Route } from "../lib/route";
 import { usePagedArticles } from "./usePagedArticles";
 
 /** Paginated DISCOVER list + topic counts and selection history by day. */
-export function useDiscover(route: Route, version: number, pageSize = 50) {
+export function useDiscover(route: Route, version: number, pageSize = 50, categoriesTick = 0) {
   const enabled = route.page === "discover";
   const filter = discoverKey(route);
   const query = useMemo(
@@ -29,18 +29,20 @@ export function useDiscover(route: Route, version: number, pageSize = 50) {
   useEffect(() => {
     if (!enabled) return;
     let cancelled = false;
+    const controller = new AbortController();
     const filters = { sourceId: route.sourceId, period: route.period, unread: route.unread, favorites: route.favorites };
-    Promise.all([api.discoverCategories(filters), api.discoverDays(30)])
+    Promise.all([api.discoverCategories(filters, controller.signal), api.discoverDays(30, controller.signal)])
       .then(([cats, dayList]) => {
-        if (cancelled) return;
+        if (cancelled || controller.signal.aborted) return;
         setCategories(cats);
         setDays(dayList);
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
+      controller.abort();
     };
-  }, [enabled, route.sourceId, route.period, route.unread, route.favorites, version]);
+  }, [enabled, route.sourceId, route.period, route.unread, route.favorites, version, categoriesTick]);
 
   return { ...list, categories, days };
 }

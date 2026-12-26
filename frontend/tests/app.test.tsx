@@ -44,6 +44,9 @@ describe("FEED: loading and reading", () => {
     expect(within(articleList()).getAllByRole("listitem")).toHaveLength(3);
 
     await waitFor(() => expect(within(sidebarLink(/^FEED/)).getByText("3")).toBeInTheDocument());
+    expect(within(sidebarLink(/^FEED/)).getByText("3 unread")).toHaveClass("sr-only");
+    const currentLinks = within(screen.getByRole("complementary", { name: "Navigation" })).getAllByRole("link", { current: "page" });
+    expect(currentLinks).toHaveLength(1);
     const sources = within(screen.getByRole("navigation", { name: "Sources" }));
     expect(sources.getByText("Science")).toBeInTheDocument();
     expect(within(sources.getByRole("link", { name: /^Science/ })).getByText("2")).toBeInTheDocument();   // folder: 2 unread
@@ -56,6 +59,7 @@ describe("FEED: loading and reading", () => {
     await user.click(row);
 
     expect(screen.getByRole("heading", { level: 1, name: "Article 1" })).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(screen.getByText("Description of article 1")).toBeInTheDocument();
     expect(api.callsTo("PATCH", /state/)).toHaveLength(0);
     expect(within(row).getByRole("img", { name: "unread" })).toBeInTheDocument();
@@ -445,6 +449,22 @@ describe("navigation and small screens", () => {
     expect(drawer).toHaveAttribute("data-open", "false");
   });
 
+  it("small-screen menu closes via close button or Escape", async () => {
+    const { user } = setup();
+    await item(/Article 1\b/);
+    const drawer = screen.getByRole("complementary", { name: "Navigation" });
+
+    await user.click(screen.getByRole("button", { name: "Open menu" }));
+    expect(drawer).toHaveAttribute("data-open", "true");
+    await user.click(within(drawer).getByRole("button", { name: "Close menu" }));
+    expect(drawer).toHaveAttribute("data-open", "false");
+
+    await user.click(screen.getByRole("button", { name: "Open menu" }));
+    expect(drawer).toHaveAttribute("data-open", "true");
+    await user.keyboard("{Escape}");
+    expect(drawer).toHaveAttribute("data-open", "false");
+  });
+
   it('"Back to list" closes the reader', async () => {
     const { user } = setup();
     await user.click(await item(/Article 1\b/));
@@ -512,7 +532,7 @@ const preview = (overrides: Partial<PreviewOut> = {}): PreviewOut => ({
   feed_url: "https://newsite.org/rss", discovered_from: null, title: "New feed", language: "fr", article_count: 12,
   with_description: 10, latest_published_at: new Date(Date.now() - 3600_000).toISOString(),
   sample: [{ title: "First sample title", published_at: null }, { title: "Second sample title", published_at: null }],
-  warning: null, existing_source_id: null, ...overrides,
+  warning: null, existing_source_id: null, existing_source_archived: false, ...overrides,
 });
 
 async function openSources(user: ReturnType<typeof userEvent.setup>) {
@@ -609,6 +629,30 @@ describe('"Manage sources" page', () => {
     await user.click(screen.getByRole("button", { name: "Archive Source 2" }));
     expect(api.callsTo("DELETE", /sources/)).toHaveLength(0);
   });
+
+  it("resets a failed source rename back to the saved value", async () => {
+    const { api, user } = setup();
+    api.failOn("PATCH", /sources\/2$/, 500, "Rename failed");
+    await openSources(user);
+    const field = screen.getByLabelText("Name of Source 2");
+    await user.clear(field);
+    await user.type(field, "Bad Name");
+    await user.tab();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Rename failed");
+    await waitFor(() => expect(field).toHaveValue("Source 2"));
+  });
+
+  it("renders an unsafe feed_url as plain text without a link", async () => {
+    const { user } = setup((fake) => {
+      fake.sources[1]!.feed_url = "javascript:alert(1)";
+    });
+    await openSources(user);
+    const table = screen.getByRole("table");
+    const urlText = within(table).getByText("javascript:alert(1)");
+    expect(urlText.tagName).toBe("SPAN");
+    expect(urlText.closest("a")).toBeNull();
+  });
 });
 
 describe("adding a source", () => {
@@ -661,6 +705,20 @@ describe("adding a source", () => {
     await typeUrl(user);
     expect(await screen.findByText(/already in your list/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add this source" })).toBeNull();
+  });
+
+  it("previewing an archived source offers to restore it", async () => {
+    const { api, user } = setup((fake) => {
+      fake.sources.push(makeSource(9, { name: "Archived feed", feed_url: "https://newsite.org/rss", archived_at: "2026-01-01T00:00:00Z" }));
+      fake.previews["https://newsite.org"] = preview({ existing_source_id: 9, existing_source_archived: true });
+    });
+    await openSources(user);
+    await typeUrl(user);
+    expect(await screen.findByText(/This source is archived\./)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add this source" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Restore archived source" }));
+    await waitFor(() => expect(api.callsTo("PATCH", /sources\/9$/)[0]!.body).toEqual({ archived: false }));
+    expect(await screen.findByText("Source restored.")).toBeInTheDocument();
   });
 
   it("displays an error for an unreachable URL or non-feed", async () => {
@@ -728,6 +786,19 @@ describe("folders", () => {
     await user.type(screen.getByLabelText("New folder name"), "Science");
     await user.click(screen.getByRole("button", { name: "Create" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("already exists");
+  });
+
+  it("resets a failed folder rename back to the saved value", async () => {
+    const { api, user } = setup();
+    api.failOn("PATCH", /folders\/1$/, 500, "Folder rename failed");
+    await openSources(user);
+    const rename = screen.getByLabelText("Folder name Science");
+    await user.clear(rename);
+    await user.type(rename, "Broken name");
+    await user.tab();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Folder rename failed");
+    await waitFor(() => expect(rename).toHaveValue("Science"));
   });
 });
 
@@ -835,7 +906,7 @@ describe("DISCOVER, FEED category, and manual overrides", () => {
   it("shows Ollama status in the sidebar and allows starting or cancelling an evaluation", async () => {
     const { api, user } = setup((fake) => {
       fake.aiStatusData.pending = 4;
-      fake.collect.polls = 3;
+      fake.collect.polls = 50;
       fake.collect.evaluated = 4;
       fake.collect.relevant = 2;
     });
@@ -887,6 +958,52 @@ describe("DAILY (Recap)", () => {
     await waitFor(() => expect(api.callsTo("PATCH", /state/)[0]!.body).toEqual({ is_read: true }));
     await waitFor(() => expect(within(sidebarLink(/^FEED/)).getByText("2")).toBeInTheDocument());
   });
+
+  it("shows error state and Retry reloads DAILY issues from the API", async () => {
+    const { api, user } = setup((fake) => {
+      fake.dailyIssueList.push({
+        id: 1,
+        issue_date: "2026-12-26",
+        revision: 1,
+        generated_at: "2026-12-26T08:00:00Z",
+        has_html: true,
+        exported_path: null,
+        sections: [{
+          key: "physics_mathematics",
+          label: "Physics & Mathematics",
+          items: [{
+            id: 1,
+            title: "Article 1",
+            description: "Description of article 1",
+            url: "https://example.org/1",
+            published_at: "2026-12-26T07:00:00Z",
+            first_seen_at: "2026-12-26T07:00:00Z",
+            author: null,
+            language: "en",
+            sources: [{ id: 1, name: "Source 1" }],
+            is_read: false,
+            is_favorite: false,
+            section: "physics_mathematics",
+            rank: 1,
+            reason_snapshot: "Recovered issue item.",
+            category_key: "quantum_physics",
+            category_label: "Quantum physics",
+          }],
+        }],
+      });
+      fake.failOn("GET", /^\/api\/daily\/issues$/, 500, "DAILY service unavailable");
+    });
+
+    await user.click(sidebarLink(/^DAILY/));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("DAILY service unavailable");
+    const callsBeforeRetry = api.callsTo("GET", /^\/api\/daily\/issues$/).length;
+
+    await user.click(within(alert).getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(api.callsTo("GET", /^\/api\/daily\/issues$/).length).toBeGreaterThan(callsBeforeRetry));
+    expect(await screen.findByRole("heading", { level: 2, name: "Physics & Mathematics" })).toBeInTheDocument();
+    expect(screen.getByText("Recovered issue item.")).toBeInTheDocument();
+  });
 });
 
 describe("Settings, profile, and FEED status filter", () => {
@@ -936,5 +1053,36 @@ describe("Settings, profile, and FEED status filter", () => {
     await user.click(screen.getByRole("button", { name: "Switch to light mode" }));
     expect(document.documentElement.dataset.theme).toBe("light");
     expect(window.localStorage.getItem("daily-theme")).toBe("light");
+  });
+
+  it("allows clearing a numeric threshold without snapping to 0 and typing a new value", async () => {
+    const { api, user } = setup();
+    await user.click(sidebarLink(/Settings/));
+    const threshold = await screen.findByLabelText("DISCOVER threshold");
+    expect(threshold).toHaveValue(7);
+
+    await user.clear(threshold);
+    expect(threshold).toHaveValue(null);
+    await user.type(threshold, "9");
+    expect(threshold).toHaveValue(9);
+
+    await user.click(screen.getByRole("button", { name: "Save settings" }));
+    await waitFor(() => expect(api.callsTo("PUT", /^\/api\/settings$/)[0]!.body).toMatchObject({
+      relevance_min_for_discover: 9,
+    }));
+  });
+
+  it("shows load error and Retry loads settings from the API", async () => {
+    const { api, user } = setup((fake) => {
+      fake.failOn("GET", /^\/api\/settings$/, 500, "Failed to read settings");
+    });
+    await user.click(sidebarLink(/Settings/));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Failed to read settings");
+    const callsBeforeRetry = api.callsTo("GET", /^\/api\/settings$/).length;
+
+    await user.click(within(alert).getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(api.callsTo("GET", /^\/api\/settings$/).length).toBeGreaterThan(callsBeforeRetry));
+    expect(await screen.findByLabelText("Editorial profile")).toHaveValue("# Editorial profile\nPhysics and geopolitics.");
   });
 });

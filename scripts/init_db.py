@@ -19,9 +19,12 @@ def main() -> None:
     settings = load_settings()
     db_path = resolve_path(settings["paths"]["database"])
     connection = connect(db_path)
-    version = migrate(connection)
-    sync_categories(connection, load_categories())
-    count = connection.execute("SELECT COUNT(*) FROM categories").fetchone()[0]
+    try:
+        version = migrate(connection)
+        sync_categories(connection, load_categories())
+        count = connection.execute("SELECT COUNT(*) FROM categories").fetchone()[0]
+    finally:
+        connection.close()
     print(f"Database: {db_path}")
     print(f"Schema at version {version}; {count} categories synced.")
 

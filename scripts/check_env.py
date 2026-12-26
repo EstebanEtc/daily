@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Check the DAILY development environment (phase 1).
+"""Check the DAILY development environment.
 
 Checks: Python, Node/npm, git, RAM, disk space, project location
 (outside iCloud), Ollama server, installed model, and a real round trip with
-structured JSON output (the mechanism DISCOVER uses in phase 4).
+structured JSON output (the mechanism DISCOVER uses).
 
 Uses only the standard library (plus app.core.config): can be run before setup.
 
@@ -57,18 +57,33 @@ def check_python() -> None:
         report(FAIL, f"{label}: Python 3.12 or higher required (run via the virtual environment)")
 
 
+def _node_install_hint() -> str:
+    system = platform.system()
+    if system == "Darwin":
+        return "brew install node@22"
+    if system == "Linux":
+        return "install Node 22 via your package manager or nvm"
+    return "install Node 22 from https://nodejs.org/"
+
+
+def _ollama_start_hint() -> str:
+    if platform.system() == "Darwin":
+        return "start the Ollama app"
+    return "start the Ollama service (e.g. ollama serve)"
+
+
 def check_node() -> None:
     node = run(["node", "-v"])
     npm = run(["npm", "-v"])
     if not node:
-        report(FAIL, "Node not found (brew install node@22)")
+        report(FAIL, f"Node not found ({_node_install_hint()})")
         return
     match = re.match(r"v(\d+)\.(\d+)", node)
     major, minor = (int(match.group(1)), int(match.group(2))) if match else (0, 0)
-    if (major, minor) >= (20, 19):
+    if (major, minor) >= (22, 12):
         report(OK, f"Node {node}, npm {npm or '?'}")
     else:
-        report(FAIL, f"Node {node}: version 20.19 or higher required for Vite")
+        report(FAIL, f"Node {node}: version 22.12 or higher required for Vitest/Vite")
 
 
 def check_git() -> None:
@@ -112,17 +127,17 @@ def ollama_request(host: str, endpoint: str, payload: dict | None, timeout: int)
 
 def check_ollama(settings: dict) -> None:
     config = settings["ollama"]
-    host, model = config["host"], config["model"]
+    host, model = config["host"].rstrip("/"), config["model"]
 
     try:
         tags = ollama_request(host, "/api/tags", None, timeout=5)
-    except (urllib.error.URLError, TimeoutError, ConnectionError):
-        report(FAIL, f"Ollama unreachable at {host} (start the Ollama app)")
+    except (urllib.error.URLError, OSError, TypeError, AttributeError, json.JSONDecodeError):
+        report(FAIL, f"Ollama unreachable at {host} ({_ollama_start_hint()})")
         return
-    installed = [item["name"] for item in tags.get("models", [])]
+    installed = [item["name"] for item in tags.get("models", []) if isinstance(item, dict) and isinstance(item.get("name"), str)]
     report(OK, f"Ollama reachable; installed models: {', '.join(installed) or 'none'}")
 
-    if model not in installed:
+    if model not in installed and f"{model}:latest" not in installed:
         report(FAIL, f"Model {model} not found: ollama pull {model}")
         return
 
@@ -134,9 +149,10 @@ def check_ollama(settings: dict) -> None:
     payload = {
         "model": model,
         "stream": False,
+        "think": False,
         "format": schema,
         "keep_alive": config["keep_alive"],
-        "options": {"temperature": 0, "num_ctx": config["num_ctx"]},
+        "options": {"temperature": 0, "num_ctx": config["num_ctx"], "num_predict": 200},
         "messages": [
             {
                 "role": "user",
@@ -146,10 +162,18 @@ def check_ollama(settings: dict) -> None:
     }
     started = time.monotonic()
     try:
-        answer = ollama_request(host, "/api/chat", payload, timeout=config["request_timeout_seconds"])
+        try:
+            answer = ollama_request(host, "/api/chat", payload, timeout=config["request_timeout_seconds"])
+        except urllib.error.HTTPError as error:
+            body = error.read().decode("utf-8", errors="replace").lower()
+            if error.code == 400 and "think" in body:
+                payload.pop("think", None)
+                answer = ollama_request(host, "/api/chat", payload, timeout=config["request_timeout_seconds"])
+            else:
+                raise
         content = json.loads(answer["message"]["content"])
         elapsed = time.monotonic() - started
-    except (urllib.error.URLError, TimeoutError, KeyError, json.JSONDecodeError) as error:
+    except (urllib.error.URLError, OSError, TypeError, AttributeError, KeyError, json.JSONDecodeError) as error:
         report(FAIL, f"Structured JSON test with {model} failed: {error!r}")
         return
     if isinstance(content.get("status"), str) and isinstance(content.get("number"), int):

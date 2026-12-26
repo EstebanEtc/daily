@@ -7,7 +7,7 @@ archive_dir = "data/archive"        # local copy of generated briefings
 frontend_dist = "frontend/dist"     # built frontend (python scripts/build_frontend.py)
 
 [export]
-# iCloud Drive export folder. EMPTY until configured (phase 6).
+# iCloud Drive export folder (empty by default).
 # Example: "~/Library/Mobile Documents/com~apple~CloudDocs/DAILY"
 icloud_dir = ""
 
@@ -24,7 +24,7 @@ retry_backoff_seconds = 2           # wait before each retry (x attempt number)
 
 [ollama]
 host = "http://127.0.0.1:11434"
-model = "gemma4:e4b"                # selected after phase 2b (2 s/article, reliable JSON)
+model = "gemma4:e4b"                # default local model (fast, reliable JSON)
 temperature = 0
 num_ctx = 4096                      # explicit context window (avoids silent truncation)
 keep_alive = "10m"
@@ -33,7 +33,7 @@ max_attempts = 3                    # 1 call + 2 corrections if response is inva
 num_predict = 400                   # maximum response length (prevents runaway output)
 
 [selection]
-# PROVISIONAL values, to be calibrated in phase 4 on your articles.
+# Default thresholds; calibrate them on your own articles with scripts/calibrate.py.
 relevance_min_for_discover = 7      # minimum relevance score for DISCOVER
 importance_min_for_daily = 7        # minimum importance score for DAILY
 
@@ -67,5 +67,5 @@ max_something_different = 1
 [dedup]
 title_min_words = 4                 # shorter titles are never used for clustering
 title_window_hours = 72             # maximum publication gap between two articles on the same topic
-title_similarity_threshold = 0.85   # phase 4: title similarity threshold (0-1)
+title_similarity_threshold = 0.85   # title similarity threshold (0-1)
 daily_repeat_window_days = 7        # a topic already published in DAILY does not return for N days

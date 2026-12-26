@@ -14,6 +14,13 @@ function initialTheme(): Theme {
   return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
+/** Applies the persisted (or system) theme to <html> before the first React render. */
+export function applyInitialTheme(): Theme {
+  const theme = initialTheme();
+  document.documentElement.dataset.theme = theme;
+  return theme;
+}
+
 /** Manages the light / dark theme, persisted in localStorage and applied on <html>. */
 export function useTheme() {
   const [theme, setThemeState] = useState<Theme>(initialTheme);

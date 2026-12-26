@@ -8,6 +8,7 @@ Usage:
 """
 import argparse
 import os
+import platform
 import plistlib
 import subprocess
 import sys
@@ -35,11 +36,16 @@ def build_plist(hour: int, minute: int, project_root: Path = ROOT) -> bytes:
 
 
 def main() -> int:
+    if platform.system() != "Darwin":
+        print("✗ launchd automation is only supported on macOS.")
+        return 1
+
     parser = argparse.ArgumentParser(description="Configure daily launchd automation on macOS.")
     parser.add_argument("--hour", type=int, default=6, help="run hour (0-23, default: 6)")
     parser.add_argument("--minute", type=int, default=30, help="run minute (0-59, default: 30)")
-    parser.add_argument("--install", action="store_true", help="write the plist and load it into launchctl")
-    parser.add_argument("--uninstall", action="store_true", help="unload and remove the plist")
+    actions = parser.add_mutually_exclusive_group()
+    actions.add_argument("--install", action="store_true", help="write the plist and load it into launchctl")
+    actions.add_argument("--uninstall", action="store_true", help="unload and remove the plist")
     arguments = parser.parse_args()
 
     if not (0 <= arguments.hour <= 23 and 0 <= arguments.minute <= 59):
@@ -62,11 +68,21 @@ def main() -> int:
         print(f"To install: python scripts/install_launchd.py --install --hour {arguments.hour} --minute {arguments.minute}")
         return 0
 
+    python_bin = ROOT / ".venv" / "bin" / "python"
+    if not python_bin.is_file():
+        print(f"✗ Virtual environment Python not found: {python_bin}")
+        print("  Create it first: python3.12 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt")
+        return 1
+
     (ROOT / "data" / "logs").mkdir(parents=True, exist_ok=True)
     PLIST_PATH.parent.mkdir(parents=True, exist_ok=True)
     PLIST_PATH.write_bytes(plist_bytes)
     subprocess.run(["launchctl", "bootout", domain, str(PLIST_PATH)], check=False)
-    subprocess.run(["launchctl", "bootstrap", domain, str(PLIST_PATH)], check=True)
+    try:
+        subprocess.run(["launchctl", "bootstrap", domain, str(PLIST_PATH)], check=True)
+    except subprocess.CalledProcessError as error:
+        print(f"✗ Failed to load launchd agent (exit code {error.returncode}).")
+        return 1
     print(f"✓ launchd agent installed ({arguments.hour:02d}:{arguments.minute:02d}): {PLIST_PATH}")
     print(f"  Logs: {ROOT / 'data' / 'logs' / 'daily_job.log'}")
     wake_min = (arguments.minute - 2) % 60

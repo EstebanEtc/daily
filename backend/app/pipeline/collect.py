@@ -29,7 +29,7 @@ class SourceReport:
 @dataclass
 class CollectReport:
     run_id: int
-    status: str                      # "succeeded" | "failed"
+    status: str                      # "succeeded" | "failed" | "cancelled"
     sources: list[SourceReport]
 
     @property
@@ -145,21 +145,27 @@ def collect_all(
     run_id: int | None = None,
     source_ids: list[int] | None = None,
     finalize: bool = True,
+    should_cancel: Callable[[], bool] | None = None,
 ) -> CollectReport:
     """Collect active (non-archived) sources and record the run in ``pipeline_runs``.
 
     Each source is isolated: one failure does not stop the others. The run is marked
     ``failed`` only if ALL sources failed. ``run_id``: existing run created by ``create_run``
     (otherwise created here); ``source_ids``: limit collection to these sources;
-    ``finalize=False``: leave the run open (when evaluation follows in the same run).
+    ``finalize=False``: leave the run open (when evaluation follows in the same run);
+    ``should_cancel``: optional predicate checked before fetching each source.
     """
     sources = select_sources(connection, source_ids)
     if run_id is None:
         run_id = create_run(connection, triggered_by, source_ids)
 
     reports: list[SourceReport] = []
+    cancelled = False
     try:
         for source in sources:
+            if should_cancel is not None and should_cancel():
+                cancelled = True
+                break
             reports.append(_collect_source(connection, client, source, settings, run_id, sleep))
     except Exception as error:  # unexpected bug: record it in the run before re-raising
         connection.rollback()
@@ -170,18 +176,25 @@ def collect_all(
         connection.commit()
         raise
 
-    summary = CollectReport(run_id=run_id, status="succeeded", sources=reports)
-    if reports and summary.feeds_failed == len(reports):
+    summary = CollectReport(run_id=run_id, status="cancelled" if cancelled else "succeeded", sources=reports)
+    if not cancelled and reports and summary.feeds_failed == len(reports):
         summary.status = "failed"
     if finalize:
-        connection.execute(
-            "UPDATE pipeline_runs SET status = ?, stage = 'done', finished_at = ?, feeds_failed = ?,"
-            " articles_new = ?, error = ? WHERE id = ?",
-            (
-                summary.status, utc_now_iso(), summary.feeds_failed, summary.articles_new,
-                "all sources failed" if summary.status == "failed" else None, run_id,
-            ),
-        )
+        if cancelled:
+            connection.execute(
+                "UPDATE pipeline_runs SET status = 'cancelled', stage = 'done', finished_at = ?, feeds_failed = ?,"
+                " articles_new = ?, note = ? WHERE id = ?",
+                (utc_now_iso(), summary.feeds_failed, summary.articles_new, "collection cancelled", run_id),
+            )
+        else:
+            connection.execute(
+                "UPDATE pipeline_runs SET status = ?, stage = 'done', finished_at = ?, feeds_failed = ?,"
+                " articles_new = ?, error = ? WHERE id = ?",
+                (
+                    summary.status, utc_now_iso(), summary.feeds_failed, summary.articles_new,
+                    "all sources failed" if summary.status == "failed" else None, run_id,
+                ),
+            )
     else:
         connection.execute(
             "UPDATE pipeline_runs SET feeds_failed = ?, articles_new = ? WHERE id = ?",

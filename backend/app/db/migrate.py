@@ -38,7 +38,7 @@ def migrate(connection: sqlite3.Connection, directory: Path = MIGRATIONS_DIR) ->
         script = path.read_text(encoding="utf-8")
         try:
             connection.executescript(
-                f"BEGIN;\n{script}\nPRAGMA user_version = {number};\nCOMMIT;"
+                f"BEGIN IMMEDIATE;\n{script}\nPRAGMA user_version = {number};\nCOMMIT;"
             )
         except sqlite3.Error:
             if connection.in_transaction:

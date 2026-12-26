@@ -41,7 +41,7 @@ def match_title(key: str, rules: list[Rule]) -> Rule | None:
 
 def freshness_since(settings: dict, now: datetime | None = None) -> str:
     """ISO timestamp before which an article is too old for automatic evaluation."""
-    moment = now or datetime.now(timezone.utc)
+    moment = now.astimezone(timezone.utc) if now is not None else datetime.now(timezone.utc)
     return (moment - timedelta(days=settings["prefilter"]["freshness_days"])).strftime(ISO_FORMAT)
 
 

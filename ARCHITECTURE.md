@@ -33,37 +33,63 @@ In local production mode, FastAPI also serves the built frontend (a single comma
 
 ```
 daily/
-├── README.md · ARCHITECTURE.md · LICENSE · pyproject.toml · requirements-dev.txt
+├── README.md · ARCHITECTURE.md · SECURITY.md · CONTRIBUTING.md · LICENSE
+├── pyproject.toml · requirements.txt · requirements-dev.txt
+├── .github/
+│   ├── dependabot.yml           # weekly pip, npm, and GitHub Actions updates
+│   └── workflows/
+│       └── ci.yml               # backend (pytest) + frontend (vitest, build) CI
 ├── config/
 │   ├── settings.toml            # default settings (versioned)
+│   ├── settings.local.toml.example  # template for personal overrides
 │   ├── settings.local.toml      # personal overrides (gitignored): iCloud path, model...
 │   ├── categories.toml          # fine-grained topics → DAILY sections
 │   ├── sources.toml             # initial sources (database seeding only)
 │   ├── profile.md               # user interests (injected into the prompt)
-│   └── prompts/                 # versioned prompts (phase 4)
+│   └── prompts/                 # versioned prompts (evaluate_v0.md)
 ├── backend/
 │   ├── app/
 │   │   ├── core/                # config, timeutil (UTC ISO-8601 timestamps)
-│   │   ├── db/                  # connection, migrate, seed, migrations/*.sql
+│   │   ├── db/                  # connection, migrate, seed, migrations/
+│   │   │   └── migrations/      # 0001_initial.sql, 0002_collection.sql,
+│   │   │                        # 0003_evaluation.sql, 0004_performance_indexes.sql
 │   │   ├── main.py              # FastAPI app factory (create_app)
-│   │   ├── api/                 # routes (articles, sources, folders, runs, ai, discover), models, queries, deps
-│   │   ├── collector/           # fetch, parse, normalize, store (phase 2)
-│   │   ├── pipeline/            # collect, dedup, runs, manager (background collect/evaluate, cancellable)
-│   │   ├── ai/                  # provider (LLMProvider + OllamaProvider), evaluator, schemas, prompts, ollama (client), errors
-│   │   ├── benchmark/           # sample, labels, metrics, report (phase 2b, dev tooling)
-│   │   ├── selection/           # evaluate (incremental), prefilter, profile, thresholds, calibration
-│   │   ├── journal/             # HTML generation (phase 5)
-│   │   └── export/              # iCloud, archive index (phase 6)
+│   │   ├── api/                 # articles, sources, folders, runs, ai, discover,
+│   │   │                        # daily, settings, models, queries, deps
+│   │   ├── collector/           # fetch, parse, normalize, store, discover
+│   │   ├── pipeline/            # collect, dedup, runs, manager, daily_job, lock
+│   │   ├── ai/                  # provider, evaluator, schemas, prompts, ollama, errors
+│   │   ├── benchmark/           # sample, runner, metrics, report, traps
+│   │   ├── selection/           # evaluate, prefilter, profile, thresholds, calibration, daily
+│   │   ├── journal/             # archive, render (JS-free HTML briefing)
+│   │   └── export/              # icloud (atomic export + archive index)
 │   └── tests/
-├── frontend/                    # React + Vite + TypeScript: src/ (api, hooks, components, lib), tests/, dist/ (built, committed)
+├── frontend/                    # React + Vite + TypeScript:
+│   ├── src/                     # api/, hooks/, components/, lib/, App.tsx, styles.css
+│   ├── tests/                   # unit, client, app, and integration tests
+│   └── dist/                    # built by scripts/build_frontend.py (gitignored)
 ├── e2e/                         # optional harness: real servers + Chromium browser
-├── data/                        # gitignored: daily.db, archive/
-└── scripts/                     # run, init_db, check_env, check_feeds, collect, evaluate, calibrate, label_articles, benchmark_ollama
+├── data/                        # gitignored: daily.db, archive/, benchmark/, e2e/, logs/
+└── scripts/
+    ├── run.py                   # start local app (auto-migrates/seeds DB)
+    ├── build_frontend.py        # npm ci (if needed) + npm run build
+    ├── init_db.py               # optional standalone DB migration/category sync
+    ├── check_env.py             # verify Python, Node, git, disk, Ollama + JSON test
+    ├── check_feeds.py           # probe RSS feeds without touching the DB
+    ├── collect.py               # manual feed collection run
+    ├── evaluate.py              # incremental AI evaluation run
+    ├── generate_daily.py        # generate DAILY snapshot + standalone HTML
+    ├── export_daily.py          # sync archived DAILY issues to iCloud folder
+    ├── daily_job.py             # full automated pipeline (collect → eval → daily → export)
+    ├── install_launchd.py       # macOS launchd agent generator/installer
+    ├── label_articles.py        # interactive CLI labeling for benchmark/calibration
+    ├── benchmark_ollama.py      # compare Ollama models on labeled samples
+    └── calibrate.py             # propose DISCOVER/DAILY thresholds
 ```
 
 ## 3. Data model
 
-Full schema: `backend/app/db/migrations/0001_initial.sql`.
+Full schema: `backend/app/db/migrations/0001_initial.sql` (plus `0002_collection.sql`, `0003_evaluation.sql`, and `0004_performance_indexes.sql`).
 
 | Table | Role |
 |---|---|
@@ -78,7 +104,6 @@ Full schema: `backend/app/db/migrations/0001_initial.sql`.
 | `daily_issues`, `daily_issue_items` | generated briefings; frozen snapshot of each issue |
 | `pipeline_runs`, `fetch_logs` | history of runs and per-feed fetches |
 | `editorial_profiles` | versioned user interests injected into the prompt |
-| `app_settings` | settings editable from the UI |
 | `articles_fts` | full-text search (FTS5, accent- and case-insensitive) |
 
 Views: `v_article_representative` (most recently published per topic), `v_article_effective` (manual override if present, otherwise AI; a DAILY article is always relevant).
@@ -87,8 +112,8 @@ Views: `v_article_representative` (most recently published per topic), `v_articl
 
 1. RSS collection (conditional GET, timeouts, per-feed errors without blocking others)
 2. Normalization (canonical URL without tracking params, UTC dates, cleaned text)
-3. Deduplication: canonical URL + normalized title (phase 2); title similarity (phase 4)
-4. Deterministic prefilter (freshness, language, clearly off-topic content)
+3. Deduplication: canonical URL, normalized exact title, and title similarity (`SequenceMatcher`)
+4. Deterministic prefilter (freshness window and title-pattern exclusions)
 5. Ollama evaluation of representative articles (validated structured JSON)
 6. Compute `relevant` and `daily` (scores + thresholds) and assign category
 7. Store in SQLite
@@ -122,7 +147,7 @@ Views: `v_article_representative` (most recently published per topic), `v_articl
 | 2026-11-22 | Phase 3b shipped: frontend without UI or routing libraries; articles marked read on open or manually; 50 articles per page; j/k/m/s/o shortcuts; category filter deferred to phase 4 |
 | 2026-11-22 | Local security: listens on 127.0.0.1, checks `Host` header, no CORS, JSON required |
 | 2026-11-22 | UI served with strict CSP (no inline scripts or styles, connections restricted to same origin, no framing); feed content rendered as plain text |
-| 2026-11-22 | Frontend shipped prebuilt (`frontend/dist`) with `package-lock.json`: `python scripts/run.py` is enough, Node is only needed to modify the UI |
+| 2026-11-22 | Frontend built into `frontend/dist` (gitignored) via `python scripts/build_frontend.py` using `package-lock.json` (`npm ci`) |
 | 2026-11-22 | API ↔ frontend contract verified automatically (`test_frontend_contract.py`); end-to-end test in a real browser (`e2e/`) |
 | 2026-11-22 | Adding a source: non-mutating preview, automatic feed discovery from a website URL |
 | 2026-11-22 | Phase 4 in two steps: 4a engine (shipped), 4b DISCOVER UI. 7-day freshness window, 300-article cap per run, evaluation triggered with fetch when Ollama responds, cancellable, ≈ 10 min for ≈ 300 articles |
@@ -130,7 +155,7 @@ Views: `v_article_representative` (most recently published per topic), `v_articl
 | 2026-11-22 | Evaluation staleness: model, prompt (name + text hash), profile (versioned in DB), or text corrected by source (`input_hash`); a failure never overwrites a good evaluation; given up after 3 identical failures; circuit breaker on consecutive technical errors |
 | 2026-11-22 | Deterministic prefilter (quiz, podcast, newsletter, webinar, job offer, horoscope, crossword, live, morning briefing): skips without deleting, visible reason, rules editable and applied in both directions |
 | 2026-11-22 | Calibration: DAILY volume is a cap, never a target; suggested threshold = stricter of cap and label quality (midpoint of best-F1 plateau); batch 2 labels for verification |
-| 2026-11-22 | **To validate in phase 4** (resolved above): DAILY thresholds calibrated on real feed score distribution (aiming for ≈ 10–15 articles/day per section caps), labels only verifying ranking |
+| 2026-11-22 | DAILY thresholds calibrated on real feed score distribution (aiming for ≈ 10–15 articles/day per section caps), labels only verifying ranking |
 | 2026-11-22 | Two score scales compared (0–10 and 0–3); final thresholds drawn from benchmark. Reference set: ~60 user-labeled articles; prompt-injection trap articles |
 | 2026-12-05 | Phase 4b shipped: DISCOVER UI (topics, history by day, source, filters), category filter in FEED, "Why this article?" panel (scores, rationale, prefilter, manual overrides, re-evaluation), Ollama status and "Fetch articles" linked to evaluation + cancel; `GET /api/categories` route added (single source of truth from SQLite) |
 | 2026-12-05 | Phase 5 shipped: DAILY selection (soft caps, non-repeat window `daily_repeat_window_days`, never creates an empty issue), frozen snapshots (`daily_issues` / `daily_issue_items`), JS-free standalone HTML briefing generated with stdlib Python (`html.escape`, no new dependency) in `data/archive/` with `index.html`, `/api/daily/*` API, `scripts/generate_daily.py`, and DAILY page ("Recap" button; collect button renamed "Fetch articles") |
@@ -171,7 +196,7 @@ State tracked **article by article** (not by last-run timestamp): an interrupted
 | 2 new articles + 1 corrected title | 29 rows (including search index) |
 | Server with ETag, unchanged feed | 304 response: nothing downloaded or parsed |
 
-Limits: without ETag, the feed is re-read and every entry compared (≈ 17 ms for 100 entries); only the first 100 entries of a feed are read (`max_articles_per_feed`). Phase 4: AI evaluation follows the same logic (articles without a current evaluation, representatives, recent), re-evaluating when the model, prompt, or profile changes, **or when the title/description was corrected** (hash of evaluated text added to `ai_evaluations`).
+Limits: without ETag, the feed is re-read and every entry compared (≈ 17 ms for 100 entries); only the first 100 entries of a feed are read (`max_articles_per_feed`). AI evaluation follows the same logic (articles without a current evaluation, representatives, recent), re-evaluating when the model, prompt, or profile changes, **or when the title/description was corrected** (hash of evaluated text in `ai_evaluations.input_hash`).
 
 ## 9. Incremental evaluation (DISCOVER)
 

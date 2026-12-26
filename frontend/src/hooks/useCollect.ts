@@ -51,6 +51,7 @@ function runIdOf(detail: unknown): number | null {
 export function useCollect(onFinished: (run: RunOut) => void, pollIntervalMs = 1000) {
   const [state, setState] = useState<CollectState>({ phase: "idle", run: null, message: null });
   const timer = useRef<number | undefined>(undefined);
+  const pollController = useRef<AbortController | null>(null);
   const alive = useRef(true);
   const busy = useRef(false);
   const onFinishedRef = useRef(onFinished);
@@ -60,15 +61,21 @@ export function useCollect(onFinished: (run: RunOut) => void, pollIntervalMs = 1
     alive.current = true;
     return () => {
       alive.current = false;
+      busy.current = false;
       window.clearTimeout(timer.current);
+      pollController.current?.abort();
+      pollController.current = null;
     };
   }, []);
 
   const follow = useCallback(
     async (runId: number): Promise<void> => {
+      pollController.current?.abort();
+      const controller = new AbortController();
+      pollController.current = controller;
       try {
-        const run = await api.run(runId);
-        if (!alive.current) return;
+        const run = await api.run(runId, controller.signal);
+        if (!alive.current || controller.signal.aborted) return;
         if (run.status === "running") {
           setState({ phase: "running", run, message: null });
           timer.current = window.setTimeout(() => void follow(runId), pollIntervalMs);
@@ -78,8 +85,11 @@ export function useCollect(onFinished: (run: RunOut) => void, pollIntervalMs = 1
         setState({ phase: run.status === "failed" ? "error" : "done", run, message: summarizeRun(run) });
         onFinishedRef.current(run);
       } catch (error) {
+        if (!alive.current || controller.signal.aborted) return;
         busy.current = false;
-        if (alive.current) setState({ phase: "error", run: null, message: errorMessage(error) });
+        setState({ phase: "error", run: null, message: errorMessage(error) });
+      } finally {
+        if (pollController.current === controller) pollController.current = null;
       }
     },
     [pollIntervalMs],

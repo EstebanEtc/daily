@@ -17,7 +17,12 @@ interface SidebarProps {
 }
 
 function Badge({ count }: { count: number | undefined }) {
-  return count ? <span className="badge" aria-label={`${count} unread`}>{count}</span> : null;
+  return count ? (
+    <span className="badge">
+      <span aria-hidden="true">{count}</span>
+      <span className="sr-only">{count} unread</span>
+    </span>
+  ) : null;
 }
 
 function runLabel(collect: CollectState): string {
@@ -38,6 +43,7 @@ export function Sidebar({
   const onFeed = route.page === "feed";
   const onDiscover = route.page === "discover";
   const noScope = onFeed && route.sourceId === undefined && route.folderId === undefined;
+  const hasNarrowerFeedLink = onFeed && (noScope || route.folderId !== undefined || route.sourceId !== undefined);
   const running = collect.phase === "running";
 
   const unfiled = sources.filter((source) => source.folder_id === null);
@@ -50,7 +56,9 @@ export function Sidebar({
         onClick={onNavigate}
       >
         <span className="label">{source.name}</span>
-        {source.last_status === "error" && <span className="warn" title="The last fetch for this source failed" aria-label="failed">⚠</span>}
+        {source.last_status === "error" && (
+          <span className="warn" role="img" title="The last fetch for this source failed" aria-label="failed">⚠</span>
+        )}
         <Badge count={counts?.sources[String(source.id)]} />
       </a>
     </li>
@@ -58,9 +66,14 @@ export function Sidebar({
 
   return (
     <aside className="sidebar" data-open={open} aria-label="Navigation">
-      <div className="brand">
-        <img className="brand-logo" src="/logo.png" alt="" width={44} height={44} />
-        <span>DAILY</span>
+      <div className="sidebar-header">
+        <div className="brand">
+          <img className="brand-logo" src="/logo.png" alt="" width={44} height={44} />
+          <span>DAILY</span>
+        </div>
+        <button type="button" className="sidebar-close" aria-label="Close menu" onClick={onNavigate}>
+          ×
+        </button>
       </div>
 
       <div className="refresh-row">
@@ -101,7 +114,7 @@ export function Sidebar({
       <nav aria-label="Sections">
         <ul className="nav">
           <li>
-            <a href={toHash(DEFAULT_ROUTE)} aria-current={onFeed ? "page" : undefined} onClick={onNavigate}>
+            <a href={toHash(DEFAULT_ROUTE)} aria-current={onFeed && !hasNarrowerFeedLink ? "page" : undefined} onClick={onNavigate}>
               <span className="label">FEED</span>
               <Badge count={counts?.total_unread} />
             </a>

@@ -1,6 +1,6 @@
 # Initial sources. This file only SEEDS the database: an existing source
 # (same feed_url) is never modified or reactivated. Afterwards, manage sources
-# from the UI (phase 3). Test a feed before adding it: scripts/check_feeds.py
+# from the UI. Test a feed before adding it: scripts/check_feeds.py
 
 folders = ["News", "Physics & Mathematics", "Science"]
 

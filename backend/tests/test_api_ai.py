@@ -1,4 +1,6 @@
 """AI and DISCOVER API tests (fake model, no Ollama connection)."""
+from datetime import datetime, timedelta, timezone
+from email.utils import format_datetime
 import threading
 import time
 
@@ -164,7 +166,7 @@ def feed(n=3):
 def test_refresh_can_collect_then_evaluate_in_one_run(api, db, feed_routes):
     add_source(db, "A", FEED)
     feed_routes[FEED] = ok(rss([{"title": f"Quantum result number {i}", "link": f"https://a.org/{i}",
-                                 "pub": time.strftime("%a, %d %b %Y %H:%M:%S GMT", time.gmtime(time.time() - 3600 * (i + 1)))} for i in range(3)]))
+                                 "pub": format_datetime(datetime.now(timezone.utc) - timedelta(hours=i + 1), usegmt=True)} for i in range(3)]))
     run_id = api.post("/api/runs/collect", json={"evaluate": True}).json()["run_id"]
     finish(api)
     run = api.get(f"/api/runs/{run_id}").json()
@@ -175,7 +177,7 @@ def test_refresh_can_collect_then_evaluate_in_one_run(api, db, feed_routes):
 def test_refresh_without_ollama_still_collects_and_says_so(api, db, feed_routes, llm):
     add_source(db, "A", FEED)
     feed_routes[FEED] = ok(rss([{"title": "Quantum result", "link": "https://a.org/1",
-                                 "pub": time.strftime("%a, %d %b %Y %H:%M:%S GMT", time.gmtime(time.time() - 3600))}]))
+                                 "pub": format_datetime(datetime.now(timezone.utc) - timedelta(hours=1), usegmt=True)}]))
     llm.reachable = False
     run_id = api.post("/api/runs/collect", json={"evaluate": True}).json()["run_id"]
     finish(api)

@@ -68,7 +68,7 @@ def volume_ceiling_threshold(scores_by_day: dict[str, list[int]], ceiling_per_da
     """Lowest importance threshold where average volume does not exceed ``ceiling_per_day`` articles per day.
 
     Volume is a CEILING, never a target: if feed traffic is modest, this threshold can be very low without
-    justifying adopting it (no minimum article count is enforced). See ``recommend_importance_threshold``.
+    justifying adopting it (no minimum article count is enforced). See ``propose_importance_threshold``.
     """
     for threshold in range(1, scale_max + 1):
         if daily_volume(scores_by_day, threshold) <= ceiling_per_day:

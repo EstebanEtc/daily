@@ -10,6 +10,7 @@ Usage (virtual environment active or via launchd):
 import argparse
 import socket
 import sys
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
@@ -44,6 +45,25 @@ def _active_source_hosts(db_path: Path) -> list[str]:
     return hosts[:3]
 
 
+def _can_resolve(host: str, timeout: float = 3.0) -> bool:
+    """Resolve ``host`` in a daemon thread so OS DNS stalls cannot exceed ``timeout``."""
+    ok = False
+    done = threading.Event()
+
+    def lookup() -> None:
+        nonlocal ok
+        try:
+            socket.getaddrinfo(host, 443)
+            ok = True
+        except OSError:
+            pass
+        finally:
+            done.set()
+
+    threading.Thread(target=lookup, daemon=True).start()
+    return done.wait(timeout=max(0.0, timeout)) and ok
+
+
 def wait_for_network(hosts: list[str], timeout_seconds: float = 45.0, interval: float = 3.0) -> bool:
     """Briefly wait for DNS/network recovery (useful when the Mac wakes before Wi-Fi reconnects)."""
     if not hosts:
@@ -51,14 +71,15 @@ def wait_for_network(hosts: list[str], timeout_seconds: float = 45.0, interval: 
     deadline = time.monotonic() + timeout_seconds
     while True:
         for host in hosts:
-            try:
-                socket.getaddrinfo(host, 443)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return False
+            if _can_resolve(host, timeout=min(3.0, remaining)):
                 return True
-            except OSError:
-                continue
-        if time.monotonic() >= deadline:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
             return False
-        time.sleep(interval)
+        time.sleep(min(interval, remaining))
 
 
 def main() -> int:

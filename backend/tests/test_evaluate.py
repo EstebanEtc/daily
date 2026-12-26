@@ -65,7 +65,7 @@ def test_first_run_evaluates_and_stores_everything_needed(db, settings, context)
     assert (outcome.relevant, outcome.daily) == (2, 1)
     good = rows(db, quantum)[0]
     assert (good["status"], good["is_current"], good["category_key"], good["relevance_score"], good["importance_score"]) == ("ok", 1, "quantum_physics", 9, 4)
-    assert (good["relevant"], good["daily"]) == (1, 0)                      # thresholds: relevance >= 6, importance >= 8
+    assert (good["relevant"], good["daily"]) == (1, 0)                      # thresholds: relevance >= 7, importance >= 7
     assert rows(db, major)[0]["daily"] == 1 and rows(db, major)[0]["relevant"] == 1
     assert (rows(db, boring)[0]["relevant"], rows(db, boring)[0]["daily"]) == (0, 0)
     assert (good["model"], good["prompt_version"], good["profile_version"]) == ("fake:model", context.prompt_version, context.profile_version)

@@ -14,10 +14,23 @@ def sync_profile(connection: sqlite3.Connection, text: str) -> int:
     active = connection.execute("SELECT version, content FROM editorial_profiles WHERE is_active = 1").fetchone()
     if active is not None and active["content"] == content:
         return active["version"]
-    version = connection.execute("SELECT COALESCE(MAX(version), 0) + 1 FROM editorial_profiles").fetchone()[0]
-    connection.execute("UPDATE editorial_profiles SET is_active = 0")
-    connection.execute(
-        "INSERT INTO editorial_profiles (version, content, is_active) VALUES (?, ?, 1)", (version, content)
-    )
-    connection.commit()
-    return version
+    started_tx = not connection.in_transaction
+    if started_tx:
+        connection.execute("BEGIN IMMEDIATE")
+    try:
+        active = connection.execute("SELECT version, content FROM editorial_profiles WHERE is_active = 1").fetchone()
+        if active is not None and active["content"] == content:
+            if started_tx:
+                connection.commit()
+            return active["version"]
+        version = connection.execute("SELECT COALESCE(MAX(version), 0) + 1 FROM editorial_profiles").fetchone()[0]
+        connection.execute("UPDATE editorial_profiles SET is_active = 0")
+        connection.execute(
+            "INSERT INTO editorial_profiles (version, content, is_active) VALUES (?, ?, 1)", (version, content)
+        )
+        connection.commit()
+        return version
+    except BaseException:
+        if started_tx and connection.in_transaction:
+            connection.rollback()
+        raise

@@ -52,7 +52,9 @@ def run_daily_job(
     own_client = client is None
     if own_client:
         client = make_client(settings["collector"])
-    provider = provider or OllamaProvider(settings["ollama"])
+    own_provider = provider is None
+    if own_provider:
+        provider = OllamaProvider(settings["ollama"])
 
     try:
         migrate(connection)
@@ -60,61 +62,70 @@ def run_daily_job(
         apply_thresholds(connection, *thresholds_from(settings))
 
         run_id = create_run(connection, "scheduled", None)
-        report = collect_all(connection, client, settings, run_id=run_id, finalize=False)
+        try:
+            report = collect_all(connection, client, settings, run_id=run_id, finalize=False)
 
-        evaluated = 0
-        relevant = 0
-        if report.status == "failed":
-            finish_run(connection, run_id, "failed", error="all sources failed")
+            evaluated = 0
+            relevant = 0
+            if report.status == "failed":
+                finish_run(connection, run_id, "failed", error="all sources failed")
+                return DailyJobReport(
+                    run_id=run_id,
+                    collect_status="failed",
+                    articles_new=report.articles_new,
+                    articles_evaluated=0,
+                    articles_relevant=0,
+                    issue_id=None,
+                    issue_date=None,
+                    exported_path=None,
+                    note="all sources failed",
+                )
+
+            if evaluate:
+                status = provider.status()
+                if not status.ready:
+                    notes.append(f"evaluation skipped: {status.error or 'model unavailable'}")
+                else:
+                    set_stage(connection, run_id, "evaluate")
+                    context = build_context(connection, settings, provider.model)
+                    outcome = run_evaluation(connection, provider, context, settings, run_id=run_id)
+                    evaluated = outcome.evaluated
+                    relevant = outcome.relevant
+                    if outcome.aborted:
+                        notes.append(f"evaluation interrupted: {outcome.aborted}")
+
+            issue = None
+            exported_path = None
+            if generate:
+                issue = generate_daily_issue(connection, settings, now=now, run_id=run_id, archive_dir=archive_dir)
+                if issue is not None:
+                    export_res = export_issue_to_icloud(connection, issue["id"], settings, archive_dir=archive_dir)
+                    exported_path = export_res.exported_path
+                    if export_res.configured and export_res.error:
+                        notes.append(f"iCloud export failed: {export_res.error}")
+
+            note = " · ".join(notes) if notes else None
+            finish_run(connection, run_id, "succeeded", note=note)
             return DailyJobReport(
                 run_id=run_id,
-                collect_status="failed",
+                collect_status=report.status,
                 articles_new=report.articles_new,
-                articles_evaluated=0,
-                articles_relevant=0,
-                issue_id=None,
-                issue_date=None,
-                exported_path=None,
-                note="all sources failed",
+                articles_evaluated=evaluated,
+                articles_relevant=relevant,
+                issue_id=issue["id"] if issue else None,
+                issue_date=issue["issue_date"] if issue else None,
+                exported_path=exported_path,
+                note=note,
             )
-
-        if evaluate:
-            status = provider.status()
-            if not status.ready:
-                notes.append(f"evaluation skipped: {status.error or 'model unavailable'}")
-            else:
-                set_stage(connection, run_id, "evaluate")
-                context = build_context(connection, settings, provider.model)
-                outcome = run_evaluation(connection, provider, context, settings, run_id=run_id)
-                evaluated = outcome.evaluated
-                relevant = outcome.relevant
-                if outcome.aborted:
-                    notes.append(f"evaluation interrupted: {outcome.aborted}")
-
-        issue = None
-        exported_path = None
-        if generate:
-            issue = generate_daily_issue(connection, settings, now=now, run_id=run_id, archive_dir=archive_dir)
-            if issue is not None:
-                export_res = export_issue_to_icloud(connection, issue["id"], settings, archive_dir=archive_dir)
-                exported_path = export_res.exported_path
-                if export_res.configured and export_res.error:
-                    notes.append(f"iCloud export failed: {export_res.error}")
-
-        note = " · ".join(notes) if notes else None
-        finish_run(connection, run_id, "succeeded", note=note)
-        return DailyJobReport(
-            run_id=run_id,
-            collect_status=report.status,
-            articles_new=report.articles_new,
-            articles_evaluated=evaluated,
-            articles_relevant=relevant,
-            issue_id=issue["id"] if issue else None,
-            issue_date=issue["issue_date"] if issue else None,
-            exported_path=exported_path,
-            note=note,
-        )
+        except Exception as error:
+            connection.rollback()
+            row = connection.execute("SELECT status FROM pipeline_runs WHERE id = ?", (run_id,)).fetchone()
+            if row is not None and row["status"] == "running":
+                finish_run(connection, run_id, "failed", error=repr(error))
+            raise
     finally:
         if own_client:
             client.close()
+        if own_provider and hasattr(provider, "close"):
+            provider.close()
         connection.close()

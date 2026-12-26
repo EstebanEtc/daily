@@ -29,7 +29,7 @@ _ARTICLE_COLUMNS = (
 )
 
 
-_FTS_TOKEN = re.compile(r'(-?)"([^"]+)"|(-?)(\w+)', re.UNICODE)
+_FTS_TOKEN = re.compile(r'(?:^|(?<=\s))(-?)"([^"]+)"|(?:^|(?<=\s))(-)(\w+)|(\w+)', re.UNICODE)
 
 
 def fts_query(text: str) -> str | None:
@@ -37,16 +37,18 @@ def fts_query(text: str) -> str | None:
 
     Supports single words (last positive word matched as a prefix ``*``), exact quoted phrases
     (``"black hole"``), and exclusions (``-podcast``), while neutralizing raw FTS5 syntax.
+    A leading ``-`` only triggers exclusion at the start of the query or after whitespace,
+    so hyphenated terms like ``covid-19`` are kept as positive tokens.
     Returns None if the input contains no usable positive term.
     """
     positives: list[str] = []
     negatives: list[str] = []
     last_is_word = False
 
-    for neg_q, phrase, neg_w, word in _FTS_TOKEN.findall(text):
+    for neg_q, phrase, neg_w, neg_word, pos_word in _FTS_TOKEN.findall(text):
         if len(positives) + len(negatives) >= 10:
             break
-        if phrase is not None and phrase != "":
+        if phrase:
             words = re.findall(r"\w+", phrase, re.UNICODE)
             if not words:
                 continue
@@ -56,13 +58,11 @@ def fts_query(text: str) -> str | None:
             else:
                 positives.append(expr)
                 last_is_word = False
-        elif word:
-            expr = f'"{word}"'
-            if neg_w == "-":
-                negatives.append(expr)
-            else:
-                positives.append(expr)
-                last_is_word = True
+        elif neg_word:
+            negatives.append(f'"{neg_word}"')
+        elif pos_word:
+            positives.append(f'"{pos_word}"')
+            last_is_word = True
 
     if not positives:
         return None
@@ -80,7 +80,7 @@ def encode_cursor(sort_key: str, article_id: int) -> str:
 def decode_cursor(cursor: str) -> tuple[str, int]:
     try:
         sort_key, article_id = json.loads(base64.urlsafe_b64decode(cursor.encode()))
-        if not isinstance(sort_key, str) or not isinstance(article_id, int):
+        if not isinstance(sort_key, str) or isinstance(article_id, bool) or not isinstance(article_id, int):
             raise ValueError
         return sort_key, article_id
     except (binascii.Error, ValueError, TypeError, json.JSONDecodeError) as error:
@@ -126,7 +126,7 @@ def list_articles(
     q: str | None = Query(None, max_length=200, description="Full-text search (title, description)"),
     include_duplicates: bool = Query(False, description="Also show older articles on the same topic"),
     limit: int = Query(50, ge=1, le=100),
-    cursor: str | None = None,
+    cursor: str | None = Query(None, max_length=512),
 ) -> dict:
     """Newest first. Cursor pagination: pages never repeat or skip articles, even if new ones arrive in between."""
     clauses, params = _scope(source_id, folder_id)

@@ -39,7 +39,10 @@ def _get(db: sqlite3.Connection, source_id: int) -> dict:
 
 
 def _validate_http_url(url: str, *, allow_private: bool = False) -> str:
-    parts = urlsplit(url)
+    try:
+        parts = urlsplit(url)
+    except ValueError as error:
+        raise HTTPException(422, "URL must start with http:// or https://") from error
     if parts.scheme.lower() not in ("http", "https") or not parts.hostname:
         raise HTTPException(422, "URL must start with http:// or https://")
     if not allow_private and not is_public_url(url):
@@ -73,7 +76,7 @@ def _load_feed(
     try:
         return url, None, parse_feed(result.content, None, max_articles)
     except FeedParseError as error:
-        candidates = discover_feed_urls(result.content, url)
+        candidates = discover_feed_urls(result.content, getattr(result, "final_url", None) or url)
         for candidate in candidates[:3]:
             found = fetch_feed(client, candidate, max_retries=1, backoff_seconds=1, allow_private_urls=allow_private)
             if found.status == "ok":
@@ -100,7 +103,7 @@ def preview(body: PreviewRequest, request: Request, db: DB) -> dict:
         client.close()
     articles = parsed.articles
     dates = [article.published_at for article in articles if article.published_at]
-    existing = db.execute("SELECT id FROM sources WHERE feed_url = ?", (feed_url,)).fetchone()
+    existing = db.execute("SELECT id, archived_at FROM sources WHERE feed_url = ?", (feed_url,)).fetchone()
     return {
         "feed_url": feed_url,
         "discovered_from": discovered_from,
@@ -112,6 +115,7 @@ def preview(body: PreviewRequest, request: Request, db: DB) -> dict:
         "sample": [{"title": a.title, "published_at": a.published_at} for a in articles[:3]],
         "warning": parsed.warning,
         "existing_source_id": existing["id"] if existing else None,
+        "existing_source_archived": bool(existing and existing["archived_at"]),
     }
 
 
@@ -119,6 +123,8 @@ def preview(body: PreviewRequest, request: Request, db: DB) -> dict:
 def create_source(body: SourceCreate, request: Request, db: DB) -> dict:
     allow_private = bool(request.app.state.settings["collector"].get("allow_private_urls", False))
     _validate_http_url(body.feed_url, allow_private=allow_private)
+    if body.site_url is not None:
+        _validate_http_url(body.site_url, allow_private=True)
     _require_folder(db, body.folder_id)
     try:
         source_id = db.execute(

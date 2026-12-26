@@ -43,7 +43,7 @@ def test_collect_in_background_then_follow_the_run(api, db, feed_routes):
     assert run["sources"][0]["name"] == "A" and run["sources"][0]["status"] == "ok" and run["sources"][0]["new_articles"] == 3
     assert api.get("/api/runs/latest").json()["id"] == run_id
     assert len(api.get("/api/articles").json()["items"]) == 3
-    assert api.get("/api/health").json() == {"status": "ok", "schema_version": 3, "collecting": False}
+    assert api.get("/api/health").json() == {"status": "ok", "schema_version": 4, "collecting": False}
 
 
 def test_a_second_collection_is_refused_while_one_is_running(api, db, feed_routes):

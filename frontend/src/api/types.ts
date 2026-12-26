@@ -169,6 +169,7 @@ export interface PreviewOut {
   sample: PreviewSample[];
   warning: string | null;
   existing_source_id: number | null;
+  existing_source_archived: boolean;
 }
 
 export interface CollectRequest {

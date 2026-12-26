@@ -89,7 +89,7 @@ def _format_article_time(published_at: str | None, first_seen_at: str | None) ->
         return ""
     try:
         moment = datetime.fromisoformat(raw.replace("Z", "+00:00"))
-        return moment.strftime("%b %d, %Y")
+        return f"{_MONTHS_EN[moment.month][:3]} {moment.day:02d}, {moment.year}"
     except ValueError:
         return ""
 
@@ -177,13 +177,21 @@ def render_issue_html(issue: dict) -> str:
     )
 
 
+def _is_safe_archive_filename(filename: str | None) -> bool:
+    if not filename or not filename.endswith(".html"):
+        return False
+    if "/" in filename or "\\" in filename or ":" in filename or ".." in filename:
+        return False
+    return True
+
+
 def render_archive_index_html(issues: list[dict]) -> str:
     """Produce ``index.html`` listing archived DAILY issues with relative links."""
     items_html = []
     latest_link = ""
     for issue in issues:
         filename = issue.get("html_path")
-        if not filename:
+        if not _is_safe_archive_filename(filename):
             continue
         date_label = format_issue_date(issue["issue_date"])
         rev_note = f" (revision {issue['revision']})" if issue["revision"] > 1 else ""

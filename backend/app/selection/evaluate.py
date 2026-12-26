@@ -96,7 +96,22 @@ def scan_articles(connection: sqlite3.Connection, context: EvalContext, settings
     apply_prefilter(connection, settings, now)
     since = freshness_since(settings, now)
     scan = Scan()
-    scan.rejected = len(connection.execute(_SCAN_SQL, {"status": "rejected", "since": since}).fetchall())
+    scan.rejected = connection.execute(
+        """SELECT COUNT(*)
+           FROM articles a
+           JOIN v_article_representative v ON v.article_id = a.id
+           WHERE a.prefilter_status = 'rejected' AND COALESCE(a.published_at, a.first_seen_at) >= :since""",
+        {"since": since},
+    ).fetchone()[0]
+
+    failure_rows = connection.execute(
+        """SELECT article_id, input_hash, COUNT(*) AS cnt
+           FROM ai_evaluations
+           WHERE status != 'ok' AND model = ? AND prompt_version = ? AND profile_version = ?
+           GROUP BY article_id, input_hash""",
+        (context.model, context.prompt_version, context.profile_version),
+    ).fetchall()
+    failure_counts = {(r["article_id"], r["input_hash"]): r["cnt"] for r in failure_rows}
 
     limit = settings["ai"]["max_failed_attempts"]
     for row in connection.execute(_SCAN_SQL, {"status": "passed", "since": since}):
@@ -110,12 +125,7 @@ def scan_articles(connection: sqlite3.Connection, context: EvalContext, settings
         else:
             scan.up_to_date += 1
             continue
-        failures = connection.execute(
-            "SELECT COUNT(*) FROM ai_evaluations WHERE article_id = ? AND status != 'ok' AND model = ?"
-            " AND prompt_version = ? AND profile_version = ? AND input_hash = ?",
-            (row["id"], context.model, context.prompt_version, context.profile_version, digest),
-        ).fetchone()[0]
-        if failures >= limit:
+        if failure_counts.get((row["id"], digest), 0) >= limit:
             scan.given_up += 1
             continue
         scan.candidates.append(Candidate({key: row[key] for key in ("id", "title", "description", "published_at", "source_name")}, reason))
@@ -212,7 +222,7 @@ def run_evaluation(
 
     apply_thresholds(connection, *thresholds_from(settings))
     scan = scan_articles(connection, context, settings)
-    cap = min(limit, settings["ai"]["max_articles_per_run"]) if limit else settings["ai"]["max_articles_per_run"]
+    cap = min(limit, settings["ai"]["max_articles_per_run"]) if limit is not None else settings["ai"]["max_articles_per_run"]
     todo = scan.candidates[:cap]
     outcome.to_evaluate, outcome.deferred = len(todo), len(scan.candidates) - len(todo)
 

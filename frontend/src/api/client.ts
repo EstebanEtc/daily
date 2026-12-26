@@ -145,15 +145,15 @@ export const api = {
   article: (id: number, signal?: AbortSignal) => request<ArticleDetail>("GET", `/api/articles/${id}`, undefined, signal),
   patchState: (id: number, patch: ArticleStatePatch) => request<ArticleState>("PATCH", `/api/articles/${id}/state`, patch),
   markRead: (scope: MarkReadRequest) => request<MarkReadResult>("POST", "/api/articles/mark-read", scope),
-  counts: () => request<Counts>("GET", "/api/counts"),
+  counts: (signal?: AbortSignal) => request<Counts>("GET", "/api/counts", undefined, signal),
 
-  folders: () => request<FolderOut[]>("GET", "/api/folders"),
+  folders: (signal?: AbortSignal) => request<FolderOut[]>("GET", "/api/folders", undefined, signal),
   createFolder: (name: string) => request<FolderOut>("POST", "/api/folders", { name } satisfies FolderCreate),
   patchFolder: (id: number, patch: FolderPatch) => request<FolderOut>("PATCH", `/api/folders/${id}`, patch),
   deleteFolder: (id: number) => request<void>("DELETE", `/api/folders/${id}`),
 
-  sources: (includeArchived = false) =>
-    request<SourceOut[]>("GET", `/api/sources${includeArchived ? "?include_archived=true" : ""}`),
+  sources: (includeArchived = false, signal?: AbortSignal) =>
+    request<SourceOut[]>("GET", `/api/sources${includeArchived ? "?include_archived=true" : ""}`, undefined, signal),
   previewSource: (url: string) => request<PreviewOut>("POST", "/api/sources/preview", { url }),
   createSource: (body: SourceCreate) => request<SourceOut>("POST", "/api/sources", body),
   patchSource: (id: number, patch: SourcePatch) => request<SourceOut>("PATCH", `/api/sources/${id}`, patch),
@@ -166,10 +166,10 @@ export const api = {
     if (options.evaluate) body.evaluate = true;
     return request<CollectStarted>("POST", "/api/runs/collect", Object.keys(body).length ? body : undefined);
   },
-  run: (id: number) => request<RunOut>("GET", `/api/runs/${id}`),
+  run: (id: number, signal?: AbortSignal) => request<RunOut>("GET", `/api/runs/${id}`, undefined, signal),
   cancelRun: (id: number) => request<CollectStarted>("POST", `/api/runs/${id}/cancel`),
 
-  aiStatus: () => request<AiStatus>("GET", "/api/ai/status"),
+  aiStatus: (signal?: AbortSignal) => request<AiStatus>("GET", "/api/ai/status", undefined, signal),
   startEvaluate: (limit?: number) =>
     request<CollectStarted>("POST", "/api/runs/evaluate", limit ? ({ limit } satisfies EvaluateRequest) : undefined),
   putOverride: (id: number, body: OverridePut) => request<ArticleEvaluation>("PUT", `/api/articles/${id}/override`, body),
@@ -178,17 +178,19 @@ export const api = {
 
   discover: (query: DiscoverQuery, signal?: AbortSignal) =>
     request<DiscoverPage>("GET", `/api/discover?${discoverParams(query)}`, undefined, signal),
-  categories: () => request<CategoryOut[]>("GET", "/api/categories"),
-  discoverCategories: (filters: DiscoverFilters = {}) =>
-    request<CategoryCount[]>("GET", `/api/discover/categories?${filterParams(filters)}`),
-  discoverDays: (limit = 30) => request<DiscoverDay[]>("GET", `/api/discover/days?limit=${limit}`),
+  categories: (signal?: AbortSignal) => request<CategoryOut[]>("GET", "/api/categories", undefined, signal),
+  discoverCategories: (filters: DiscoverFilters = {}, signal?: AbortSignal) => {
+    const query = filterParams(filters).toString();
+    return request<CategoryCount[]>("GET", `/api/discover/categories${query ? `?${query}` : ""}`, undefined, signal);
+  },
+  discoverDays: (limit = 30, signal?: AbortSignal) => request<DiscoverDay[]>("GET", `/api/discover/days?limit=${limit}`, undefined, signal),
 
-  dailyIssues: (limit = 60) => request<DailyIssueSummary[]>("GET", `/api/daily/issues?limit=${limit}`),
+  dailyIssues: (limit = 60, signal?: AbortSignal) => request<DailyIssueSummary[]>("GET", `/api/daily/issues?limit=${limit}`, undefined, signal),
   dailyIssue: (id: number, signal?: AbortSignal) => request<DailyIssueDetail>("GET", `/api/daily/issues/${id}`, undefined, signal),
   generateDaily: () => request<DailyGenerateResult>("POST", "/api/daily/generate"),
   exportDaily: (id: number) => request<DailyExportResult>("POST", `/api/daily/issues/${id}/export`),
 
-  settings: () => request<SettingsOut>("GET", "/api/settings"),
+  settings: (signal?: AbortSignal) => request<SettingsOut>("GET", "/api/settings", undefined, signal),
   saveSettings: (body: SettingsPut) => request<SettingsOut>("PUT", "/api/settings", body),
 };
 

@@ -1,13 +1,19 @@
 """AI routes: Ollama status, background evaluation, manual overrides, single-article re-evaluation."""
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Request, Response
+import hashlib
 
+from fastapi import APIRouter, HTTPException, Request
+
+from app.ai.prompts import load_text
 from app.api.deps import DB
 from app.api.models import AiStatus, ArticleEvaluation, CategoryOut, CollectStarted, EvaluateRequest, OverridePut
 from app.api.queries import article_evaluation
+from app.collector.normalize import title_key
+from app.core.config import CONFIG_DIR, resolve_path
 from app.core.timeutil import utc_now_iso
-from app.selection.evaluate import build_context, evaluate_now, fetch_article, scan_articles
+from app.selection.evaluate import build_context, evaluate_now, fetch_article, input_hash
+from app.selection.prefilter import compile_rules, freshness_since, match_title
 from app.selection.thresholds import thresholds_from
 
 router = APIRouter(prefix="/api", tags=["ai"])
@@ -24,17 +30,76 @@ def _ready_provider(request: Request):
 
 @router.get("/ai/status", response_model=AiStatus, summary="Ollama status and pending evaluation work")
 def ai_status(request: Request, db: DB) -> dict:
+    """Read-only status check: never writes to the database."""
     settings = request.app.state.settings
     provider = request.app.state.llm_provider_factory()
     status = provider.status()
-    context = build_context(db, settings, provider.model)
-    scan = scan_articles(db, context, settings)
+
+    prompt_name = settings["ai"]["prompt"]
+    template = load_text(CONFIG_DIR / "prompts" / f"{prompt_name}.md")
+    prompt_version = f"{prompt_name}:{hashlib.sha1(template.encode()).hexdigest()[:8]}"
+    profile_text = load_text(resolve_path(settings["ai"]["profile"])).strip()
+
+    active = db.execute("SELECT version, content FROM editorial_profiles WHERE is_active = 1").fetchone()
+    if active is not None and active["content"] == profile_text:
+        matched_profile_version: int | None = active["version"]
+        reported_profile_version: int = active["version"]
+    else:
+        matched_profile_version = None
+        reported_profile_version = db.execute(
+            "SELECT COALESCE(MAX(version), 0) + 1 FROM editorial_profiles"
+        ).fetchone()[0]
+
+    rules = compile_rules(settings["prefilter"]["reject_title_patterns"])
+    since = freshness_since(settings)
+    max_failed = settings["ai"]["max_failed_attempts"]
+
+    failure_counts: dict[tuple[int, str], int] = {}
+    if matched_profile_version is not None:
+        failure_rows = db.execute(
+            """SELECT article_id, input_hash, COUNT(*) AS cnt
+               FROM ai_evaluations
+               WHERE status != 'ok' AND model = ? AND prompt_version = ? AND profile_version = ?
+               GROUP BY article_id, input_hash""",
+            (provider.model, prompt_version, matched_profile_version),
+        ).fetchall()
+        failure_counts = {(r["article_id"], r["input_hash"]): r["cnt"] for r in failure_rows}
+
+    pending = up_to_date = given_up = rejected = 0
+    rows = db.execute(
+        """SELECT a.id, a.title, a.title_key, a.description,
+                  e.model AS e_model, e.prompt_version AS e_prompt,
+                  e.profile_version AS e_profile, e.input_hash AS e_hash
+           FROM articles a
+           JOIN v_article_representative v ON v.article_id = a.id
+           LEFT JOIN ai_evaluations e ON e.article_id = a.id AND e.is_current = 1 AND e.status = 'ok'
+           WHERE COALESCE(a.published_at, a.first_seen_at) >= ?""",
+        (since,),
+    )
+    for row in rows:
+        if match_title(row["title_key"] or title_key(row["title"]), rules) is not None:
+            rejected += 1
+            continue
+        digest = input_hash(row["title"], row["description"])
+        if (
+            matched_profile_version is not None
+            and row["e_model"] is not None
+            and row["e_hash"] == digest
+            and (row["e_model"], row["e_prompt"], row["e_profile"])
+            == (provider.model, prompt_version, matched_profile_version)
+        ):
+            up_to_date += 1
+        elif failure_counts.get((row["id"], digest), 0) >= max_failed:
+            given_up += 1
+        else:
+            pending += 1
+
     relevance_min, importance_min = thresholds_from(settings)
     return {
         "ollama": {"reachable": status.reachable, "model": status.model, "model_installed": status.model_installed, "error": status.error},
-        "profile_version": context.profile_version, "prompt_version": context.prompt_version,
+        "profile_version": reported_profile_version, "prompt_version": prompt_version,
         "freshness_days": settings["prefilter"]["freshness_days"],
-        "pending": len(scan.candidates), "up_to_date": scan.up_to_date, "given_up": scan.given_up, "rejected": scan.rejected,
+        "pending": pending, "up_to_date": up_to_date, "given_up": given_up, "rejected": rejected,
         "relevance_threshold": relevance_min, "importance_threshold": importance_min,
     }
 
@@ -46,7 +111,7 @@ def start_evaluation(request: Request, body: EvaluateRequest | None = None) -> d
     _ready_provider(request)
     run_id, started = request.app.state.collector.start(collect=False, evaluate=True, limit=body.limit if body else None)
     if not started:
-        raise HTTPException(409, detail={"message": "a run is already in progress", "run_id": run_id})
+        raise HTTPException(409, detail={"message": "a run is already in progress", "run_id": run_id or None})
     return {"run_id": run_id}
 
 

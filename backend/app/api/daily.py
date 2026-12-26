@@ -85,5 +85,9 @@ def get_daily_issue_html(issue_id: int, request: Request, db: DB) -> HTMLRespons
         raise HTTPException(404, "HTML file not found")
     return HTMLResponse(
         target.read_text(encoding="utf-8"),
-        headers={"Content-Security-Policy": _JOURNAL_CSP, "X-Content-Type-Options": "nosniff"},
+        headers={
+            "Content-Security-Policy": _JOURNAL_CSP,
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "no-referrer",
+        },
     )

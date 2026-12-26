@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query
@@ -19,7 +19,8 @@ router = APIRouter(prefix="/api/discover", tags=["discover"])
 _BASE = """FROM articles a
 JOIN v_article_effective e ON e.article_id = a.id
 LEFT JOIN categories c ON c.key = e.category_key
-WHERE e.relevant = 1 AND a.id IN (SELECT article_id FROM v_article_representative)"""
+WHERE e.relevant = 1 AND (a.prefilter_status != 'rejected' OR e.has_override = 1)
+  AND a.id IN (SELECT article_id FROM v_article_representative)"""
 # Selection date: manual override timestamp if present, otherwise AI evaluation timestamp.
 _SELECTED = "COALESCE(CASE WHEN e.has_override = 1 THEN e.override_updated_at END, e.evaluated_at)"
 _DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")

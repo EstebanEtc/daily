@@ -11,11 +11,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
-from app.core.config import load_settings  # noqa: E402
+from app.core.config import load_settings, resolve_path  # noqa: E402
 from app.db.connection import connect  # noqa: E402
 from app.db.migrate import migrate  # noqa: E402
 from app.export.icloud import configured_icloud_dir, export_all_to_icloud  # noqa: E402
-from app.core.config import resolve_path  # noqa: E402
 
 
 def main() -> int:

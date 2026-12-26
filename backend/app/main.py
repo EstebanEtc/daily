@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Callable
@@ -56,15 +57,37 @@ _MUTATING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 def _is_cross_site_request(request: Request) -> bool:
     """Reject any mutating request originating from a third-party origin or site (CSRF protection)."""
+    sec_fetch_site = request.headers.get("sec-fetch-site")
+    if sec_fetch_site is not None and sec_fetch_site.strip().lower() not in ("same-origin", "none"):
+        return True
+
+    host_header = request.headers.get("host")
+    has_host = host_header is not None
+    host_port: int | None = None
+    if has_host:
+        try:
+            host_port = urlsplit(f"//{host_header.strip()}").port
+        except ValueError:
+            return True
+
+    def _is_allowed_source(raw: str) -> bool:
+        try:
+            parsed = urlsplit(raw)
+            port = parsed.port
+        except ValueError:
+            return False
+        if parsed.hostname not in ALLOWED_HOSTS:
+            return False
+        if has_host and port != host_port:
+            return False
+        return True
+
     origin = request.headers.get("origin")
     if origin is not None:
-        if origin.strip().lower() == "null" or urlsplit(origin).hostname not in ALLOWED_HOSTS:
+        if origin.strip().lower() == "null" or not _is_allowed_source(origin):
             return True
-    sec_fetch_site = request.headers.get("sec-fetch-site")
-    if sec_fetch_site is not None and sec_fetch_site.strip().lower() not in ("same-origin", "same-site", "none"):
-        return True
     referer = request.headers.get("referer")
-    if referer is not None and urlsplit(referer).hostname not in ALLOWED_HOSTS:
+    if referer is not None and not _is_allowed_source(referer):
         return True
     return False
 
@@ -79,11 +102,13 @@ def create_app(
     db_path = Path(db_path) if db_path else resolve_path(settings["paths"]["database"])
     client_factory = http_client_factory or (lambda: make_client(settings["collector"]))
     shared_provider: list[LLMProvider] = []  # lazily created and shared (HTTP clients are reusable)
+    provider_lock = threading.Lock()
 
     def default_provider() -> LLMProvider:
-        if not shared_provider:
-            shared_provider.append(OllamaProvider(settings["ollama"]))
-        return shared_provider[0]
+        with provider_lock:
+            if not shared_provider:
+                shared_provider.append(OllamaProvider(settings["ollama"]))
+            return shared_provider[0]
 
     provider_factory = llm_provider_factory or default_provider
 
@@ -100,13 +125,15 @@ def create_app(
         try:
             yield
         finally:
-            if shared_provider and hasattr(shared_provider[0], "close"):
-                shared_provider[0].close()
+            app.state.collector.shutdown(timeout=2.0)
+            with provider_lock:
+                if shared_provider and hasattr(shared_provider[0], "close"):
+                    shared_provider[0].close()
 
     app = FastAPI(
         title="DAILY",
         version="1.0.0",
-        description="Local DAILY API: FEED (RSS reader) and DISCOVER (AI curation). Listens on 127.0.0.1 only.",
+        description="Local DAILY API: FEED (RSS reader), DISCOVER (AI curation), DAILY (morning briefing), and Settings. Listens on 127.0.0.1 only.",
         lifespan=lifespan,
     )
     app.state.settings = settings

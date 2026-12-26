@@ -1,7 +1,9 @@
 """Read DAILY issues from the database and write HTML briefings to the archive directory."""
 from __future__ import annotations
 
+import os
 import sqlite3
+import tempfile
 from datetime import datetime
 from pathlib import Path
 
@@ -110,6 +112,21 @@ def load_issue(connection: sqlite3.Connection, issue_id: int) -> dict | None:
     }
 
 
+def _atomic_write_text(path: Path, text: str) -> None:
+    """Write UTF-8 text atomically via a temporary file in the target directory."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        os.chmod(tmp_path, 0o644)
+        os.replace(tmp_path, path)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
+
 def write_issue_archive(connection: sqlite3.Connection, issue_id: int, archive_dir: Path) -> Path:
     """Write the standalone HTML for an issue and update ``index.html`` in ``archive_dir``."""
     issue = load_issue(connection, issue_id)
@@ -118,13 +135,13 @@ def write_issue_archive(connection: sqlite3.Connection, issue_id: int, archive_d
     archive_dir.mkdir(parents=True, exist_ok=True)
     filename = issue_filename(issue["issue_date"], issue["revision"])
     target = archive_dir / filename
-    target.write_text(render_issue_html(issue), encoding="utf-8")
+    _atomic_write_text(target, render_issue_html(issue))
 
     connection.execute("UPDATE daily_issues SET html_path = ? WHERE id = ?", (filename, issue_id))
     connection.commit()
 
     index_path = archive_dir / "index.html"
-    index_path.write_text(render_archive_index_html(list_issues(connection, limit=365)), encoding="utf-8")
+    _atomic_write_text(index_path, render_archive_index_html(list_issues(connection, limit=2000)))
     return target
 
 
@@ -143,5 +160,11 @@ def generate_daily_issue(
         return None
     issue_id = create_issue_snapshot(connection, selection, run_id=run_id)
     target_dir = archive_dir or resolve_path(settings["paths"]["archive_dir"])
-    write_issue_archive(connection, issue_id, target_dir)
+    try:
+        write_issue_archive(connection, issue_id, target_dir)
+    except OSError:
+        connection.execute("DELETE FROM daily_issue_items WHERE issue_id = ?", (issue_id,))
+        connection.execute("DELETE FROM daily_issues WHERE id = ?", (issue_id,))
+        connection.commit()
+        raise
     return load_issue(connection, issue_id)

@@ -25,6 +25,11 @@ def configured_icloud_dir(settings: dict) -> Path | None:
     return resolve_path(raw) if raw else None
 
 
+def _is_safe_filename(name: str) -> bool:
+    """Return True only for a plain single-segment filename (no traversal or path separators)."""
+    return bool(name) and Path(name).name == name and name not in (".", "..") and "/" not in name and "\\" not in name
+
+
 def _atomic_copy(src: Path, dst: Path) -> None:
     """Copy ``src`` to ``dst`` via a temporary file in the target folder (avoids partial sync)."""
     dst.parent.mkdir(parents=True, exist_ok=True)
@@ -57,13 +62,20 @@ def export_issue_to_icloud(
         return ExportOutcome(configured=True, exported=False, exported_path=None, error="HTML file missing")
 
     filename = row["html_path"]
+    if not _is_safe_filename(filename):
+        return ExportOutcome(configured=True, exported=False, exported_path=None, error=f"invalid filename: {filename}")
     src_dir = archive_dir or resolve_path(settings["paths"]["archive_dir"])
+    src_root = src_dir.resolve()
+    target_root = target_dir.resolve()
     src_file = src_dir / filename
+    dst_file = target_dir / filename
+    if not src_file.resolve().is_relative_to(src_root) or not dst_file.resolve().is_relative_to(target_root):
+        return ExportOutcome(configured=True, exported=False, exported_path=None, error=f"invalid path: {filename}")
     if not src_file.is_file():
         return ExportOutcome(configured=True, exported=False, exported_path=None, error=f"local file not found: {filename}")
 
     try:
-        _atomic_copy(src_file, target_dir / filename)
+        _atomic_copy(src_file, dst_file)
         index_file = src_dir / "index.html"
         if index_file.is_file():
             _atomic_copy(index_file, target_dir / "index.html")
@@ -87,6 +99,8 @@ def export_all_to_icloud(
         return 0, "iCloud folder not configured ([export] icloud_dir is empty)"
 
     src_dir = archive_dir or resolve_path(settings["paths"]["archive_dir"])
+    src_root = src_dir.resolve()
+    target_root = target_dir.resolve()
     rows = connection.execute(
         "SELECT id, html_path FROM daily_issues WHERE html_path IS NOT NULL ORDER BY issue_date DESC, revision DESC"
     ).fetchall()
@@ -94,11 +108,17 @@ def export_all_to_icloud(
     copied = 0
     try:
         for row in rows:
-            src_file = src_dir / row["html_path"]
+            filename = row["html_path"]
+            if not _is_safe_filename(filename):
+                continue
+            src_file = src_dir / filename
+            dst_file = target_dir / filename
+            if not src_file.resolve().is_relative_to(src_root) or not dst_file.resolve().is_relative_to(target_root):
+                continue
             if not src_file.is_file():
                 continue
-            _atomic_copy(src_file, target_dir / row["html_path"])
-            connection.execute("UPDATE daily_issues SET exported_path = ? WHERE id = ?", (row["html_path"], row["id"]))
+            _atomic_copy(src_file, dst_file)
+            connection.execute("UPDATE daily_issues SET exported_path = ? WHERE id = ?", (filename, row["id"]))
             copied += 1
         index_file = src_dir / "index.html"
         if index_file.is_file():

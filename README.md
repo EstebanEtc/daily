@@ -11,8 +11,9 @@ Technical documentation: [ARCHITECTURE.md](ARCHITECTURE.md)
 ## Installation & quick start
 
 Prerequisites:
-- **Python 3.12**
-- **Node 22** (to build the frontend)
+- **macOS or Linux** (Windows is not supported because cross-process locking relies on `fcntl`)
+- **Python 3.12+**
+- **Node 22.12+** (to build the frontend and run frontend tests)
 - **Ollama** (running locally) with a model that supports structured JSON output (`gemma4:e4b` by default — see [Choosing the local AI model](#choosing-the-local-ai-model-ollama))
 
 ```bash
@@ -21,15 +22,19 @@ cd daily
 
 python3.12 -m venv .venv          # once
 source .venv/bin/activate         # in each new terminal
-pip install -r requirements-dev.txt
+pip install -r requirements.txt   # runtime only (use requirements-dev.txt for tests/dev)
 
-python scripts/init_db.py         # creates / migrates data/daily.db
+ollama pull gemma4:e4b            # downloads the default local model (~5 GB)
 python scripts/check_env.py       # checks the environment and tests Ollama
 python scripts/build_frontend.py  # installs frontend dependencies and builds frontend/dist
 python scripts/run.py             # starts the server and opens the browser
 ```
 
+`python scripts/init_db.py` is optional because `run.py` automatically runs database migrations and seeds initial sources on first launch.
+
 Your browser opens to **http://127.0.0.1:8000**. On first launch, the database is created and the initial sources from `config/sources.toml` are seeded; click **Fetch articles** to collect. Stop with `Ctrl+C`. If port 8000 is in use: `python scripts/run.py --port 8010`.
+
+Before regular use, customize **`config/profile.md`** (your interests for AI scoring) and **`config/sources.toml`** (or manage feeds later from **Manage sources** in the UI).
 
 The app binds only to `127.0.0.1`, rejects cross-site requests, and rejects unexpected `Host` headers. API documentation is available at http://127.0.0.1:8000/docs.
 
@@ -67,7 +72,7 @@ To objectively compare multiple models on **your own feeds**, see [Model benchma
 - **DISCOVER** (`#/discover`): articles selected as relevant, filterable by topic (with counts), selection date, source, period, and search.
 - **DAILY** (`#/daily`): frozen morning briefing in 4 sections (*World*, *Physics & Mathematics*, *Scientific Breakthroughs*, *Something Different*). The **Recap** button generates today's issue and a self-contained HTML file (no JavaScript) in `data/archive/`.
 - **Manage sources**: add a feed by pasting its URL or the website URL (automatic feed discovery), rename, move between folders, disable, or archive (archiving never deletes articles).
-- **Settings** (`#/settings`): light / dark theme, editorial profile (`config/profile.md`), DISCOVER/DAILY thresholds, section caps, and iCloud export folder.
+- **Settings** (`#/settings`): light / dark theme, editorial profile (`config/profile.md`), DISCOVER/DAILY thresholds (edits saved here apply immediately to existing evaluations), section caps, and iCloud export folder.
 
 An article is marked **read when you open it** ("Open article" button or `o` key) or manually: selecting it in the list does not mark it read.
 
@@ -119,7 +124,7 @@ python scripts/label_articles.py --batch 2
 python scripts/calibrate.py --evaluate-labelled
 ```
 
-Copy the suggested values into `config/settings.local.toml` (`[selection]` section): they apply to existing evaluations on the next startup, without re-calling the model.
+Copy the suggested values into `config/settings.local.toml` (`[selection]` section) — or save them in **Settings** (`#/settings`). Changes saved in `#/settings` apply immediately; manual edits to `config/settings.local.toml` apply on the next startup, without re-calling the model.
 
 ## DAILY: morning briefing, iCloud export & automation
 
@@ -179,10 +184,11 @@ Copy [config/settings.local.toml.example](config/settings.local.toml.example) to
 ## Development & testing
 
 ```bash
-pytest                           # 362 backend tests (no network or Ollama required)
-cd frontend && npm test          # 97 frontend tests (no server or browser required)
-cd frontend && npm run dev       # Vite dev server with hot reload: http://localhost:5173
-python scripts/build_frontend.py # builds frontend/dist after editing frontend/src
+pip install -r requirements-dev.txt # installs pytest and httpx for backend tests
+pytest                              # backend tests (no network or Ollama required)
+cd frontend && npm test             # frontend tests (no server or browser required)
+cd frontend && npm run dev          # Vite dev server with hot reload: http://localhost:5173
+python scripts/build_frontend.py    # builds frontend/dist after editing frontend/src
 ```
 
 Optional end-to-end check (real browser, screenshots): see [e2e/README.md](e2e/README.md).

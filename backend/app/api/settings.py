@@ -1,7 +1,10 @@
 """Settings routes: read and update editorial profile, selection thresholds, and iCloud export."""
 from __future__ import annotations
 
+from contextlib import suppress
+import os
 from pathlib import Path
+import tempfile
 
 from fastapi import APIRouter, Request
 
@@ -51,7 +54,17 @@ def put_settings(body: SettingsPut, request: Request, db: DB) -> dict:
     if body.profile is not None:
         profile_path = _profile_path(request)
         profile_path.parent.mkdir(parents=True, exist_ok=True)
-        profile_path.write_text(body.profile, encoding="utf-8")
+        fd, tmp_name = tempfile.mkstemp(dir=profile_path.parent, prefix=".profile-", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(body.profile)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(tmp_name, profile_path)
+        except BaseException:
+            with suppress(OSError):
+                os.unlink(tmp_name)
+            raise
 
     patch: dict[str, dict] = {}
     if body.relevance_min_for_discover is not None:

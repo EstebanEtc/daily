@@ -7,6 +7,7 @@ with screenshots and console error detection (including Content Security Policy 
 ```bash
 pip install playwright && playwright install chromium    # once
 cd frontend && npm ci && cd ..                            # once
+python scripts/build_frontend.py                          # build frontend/dist (required)
 python e2e/run_e2e.py
 ```
 

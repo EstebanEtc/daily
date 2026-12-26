@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import type { DailyExportResult, DailyGenerateResult, DailyIssueDetail, DailyIssueItemOut, DailyIssueSummary } from "../api/types";
 import { errorMessage } from "../lib/errors";
@@ -10,24 +10,38 @@ export function useDaily(enabled: boolean, requestedIssueId?: number) {
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [error, setError] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
+  const lastGeneratedId = useRef<number | null>(null);
 
-  const loadList = useCallback(async (): Promise<DailyIssueSummary[]> => {
-    const list = await api.dailyIssues();
-    setIssues(list);
+  const loadList = useCallback(async (signal?: AbortSignal): Promise<DailyIssueSummary[]> => {
+    const list = await api.dailyIssues(60, signal);
+    if (!signal?.aborted) setIssues(list);
     return list;
+  }, []);
+
+  const retry = useCallback(() => {
+    lastGeneratedId.current = null;
+    setReloadTick((tick) => tick + 1);
   }, []);
 
   useEffect(() => {
     if (!enabled) return;
+    if (requestedIssueId !== undefined && lastGeneratedId.current === requestedIssueId) {
+      lastGeneratedId.current = null;
+      return;
+    }
     let cancelled = false;
     const controller = new AbortController();
+    setIssue(null);
     setStatus("loading");
     setError(null);
 
     (async () => {
       try {
-        const list = await loadList();
-        if (cancelled) return;
+        const list = await api.dailyIssues(60, controller.signal);
+        if (cancelled || controller.signal.aborted) return;
+        setIssues(list);
         const targetId = requestedIssueId ?? list[0]?.id;
         if (!targetId) {
           setIssue(null);
@@ -35,11 +49,12 @@ export function useDaily(enabled: boolean, requestedIssueId?: number) {
           return;
         }
         const detail = await api.dailyIssue(targetId, controller.signal);
-        if (cancelled) return;
+        if (cancelled || controller.signal.aborted) return;
         setIssue(detail);
         setStatus("ready");
       } catch (err) {
         if (cancelled || controller.signal.aborted) return;
+        setIssue(null);
         setError(errorMessage(err));
         setStatus("error");
       }
@@ -49,13 +64,14 @@ export function useDaily(enabled: boolean, requestedIssueId?: number) {
       cancelled = true;
       controller.abort();
     };
-  }, [enabled, requestedIssueId, loadList]);
+  }, [enabled, requestedIssueId, reloadTick]);
 
   const generate = useCallback(async (): Promise<DailyGenerateResult> => {
     setGenerating(true);
     try {
       const result = await api.generateDaily();
       if (result.created && result.issue) {
+        lastGeneratedId.current = result.issue.id;
         setIssue(result.issue);
         setStatus("ready");
         setError(null);
@@ -68,12 +84,17 @@ export function useDaily(enabled: boolean, requestedIssueId?: number) {
   }, [loadList]);
 
   const exportIssue = useCallback(async (issueId: number): Promise<DailyExportResult> => {
-    const result = await api.exportDaily(issueId);
-    if (result.exported) {
-      setIssue((current) => (current && current.id === issueId ? { ...current, exported_path: result.exported_path } : current));
-      await loadList();
+    setExporting(true);
+    try {
+      const result = await api.exportDaily(issueId);
+      if (result.exported) {
+        setIssue((current) => (current && current.id === issueId ? { ...current, exported_path: result.exported_path } : current));
+        await loadList();
+      }
+      return result;
+    } finally {
+      setExporting(false);
     }
-    return result;
   }, [loadList]);
 
   const patchItem = useCallback((articleId: number, patch: Partial<DailyIssueItemOut>) => {
@@ -89,5 +110,5 @@ export function useDaily(enabled: boolean, requestedIssueId?: number) {
     });
   }, []);
 
-  return { issues, issue, status, error, generating, generate, exportIssue, patchItem };
+  return { issues, issue, status, error, generating, exporting, retry, generate, exportIssue, patchItem };
 }

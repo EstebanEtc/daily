@@ -8,6 +8,7 @@ interface DailyPageProps {
   status: "loading" | "ready" | "error";
   error: string | null;
   generating: boolean;
+  exporting?: boolean;
   onSelectIssue: (issueId: number) => void;
   onGenerate: () => void;
   onExport: (issueId: number) => void;
@@ -18,7 +19,7 @@ interface DailyPageProps {
 }
 
 export function DailyPage({
-  issues, issue, status, error, generating,
+  issues, issue, status, error, generating, exporting = false,
   onSelectIssue, onGenerate, onExport, onOpenArticle, onToggleRead, onToggleFavorite, onRetry,
 }: DailyPageProps) {
   const total = issue ? issue.sections.reduce((sum, sec) => sum + sec.items.length, 0) : 0;
@@ -56,8 +57,8 @@ export function DailyPage({
               <a className="button-link" href={dailyHtmlUrl(issue.id)} target="_blank" rel="noopener noreferrer">
                 HTML version
               </a>
-              <button type="button" onClick={() => onExport(issue.id)}>
-                Export to iCloud
+              <button type="button" onClick={() => onExport(issue.id)} disabled={exporting}>
+                {exporting ? "Exporting…" : "Export to iCloud"}
               </button>
             </>
           )}
@@ -110,13 +111,18 @@ export function DailyPage({
                   return (
                     <li key={item.id} className="panel daily-item" data-read={item.is_read}>
                       <h3>
-                        {!item.is_read && <span className="dot" role="img" aria-label="unread" />}
+                        {!item.is_read && (
+                          <>
+                            <span className="dot" role="img" aria-label="unread" />{" "}
+                          </>
+                        )}
                         {isSafeUrl(item.url) ? (
                           <a
                             href={item.url}
                             target="_blank"
                             rel="noopener noreferrer"
                             onClick={(event) => {
+                              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
                               event.preventDefault();
                               onOpenArticle(item);
                             }}

@@ -130,7 +130,7 @@ describe("API client: AI and DISCOVER", () => {
       "/api/discover?period=7d&category=mathematics&limit=10",
       "/api/categories",
       "/api/discover/categories?period=24h&unread=true",
-      "/api/discover/categories?",
+      "/api/discover/categories",
       "/api/discover/days?limit=7",
     ]);
   });

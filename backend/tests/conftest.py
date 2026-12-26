@@ -9,6 +9,12 @@ from app.db.migrate import migrate
 from app.db.seed import sync_categories
 
 
+@pytest.fixture(autouse=True)
+def _ignore_local_settings(monkeypatch):
+    """Prevent the developer's personal config/settings.local.toml from leaking into tests."""
+    monkeypatch.setenv("DAILY_IGNORE_LOCAL_SETTINGS", "1")
+
+
 @pytest.fixture
 def db():
     connection = connect(":memory:")

@@ -35,12 +35,13 @@ from app.benchmark.sample import (  # noqa: E402
 )
 from app.core.config import PROJECT_ROOT, load_settings, resolve_path  # noqa: E402
 from app.db.connection import connect  # noqa: E402
+from app.db.migrate import migrate  # noqa: E402
 
 BENCH_DIR = PROJECT_ROOT / "data" / "benchmark"
 
 
 def show(position: int, total: int, article: dict, current: str | None) -> None:
-    width = min(shutil.get_terminal_size().columns, 100) - 2
+    width = max(40, min(shutil.get_terminal_size().columns, 100) - 2)
     print("\n" + "─" * width)
     print(f"[{position}/{total}] {article['source_name']} · {(article['published_at'] or '?')[:10]}"
           + (f"   (already labelled: {current})" if current else ""))
@@ -100,64 +101,73 @@ def main() -> int:
     sample_file, labels_file = batch_files(BENCH_DIR, arguments.batch)
 
     connection = connect(resolve_path(load_settings()["paths"]["database"]))
-    sample = None if arguments.new_sample else load_sample(sample_file)
-    if sample is None:
-        # A new batch NEVER reuses an article already drawn in another batch.
-        exclude = load_all_samples(BENCH_DIR) - set(load_sample(sample_file) or [])
-        sample = select_sample(connection, count, days, exclude=exclude)
-        if len(sample) < (20 if first else 10):
-            print(f"Only {len(sample)} eligible article(s): run scripts/collect.py first (and wait for new articles).")
-            return 1
-        save_sample(sample_file, sample)
-        print(f"New sample of {len(sample)} articles saved (batch {arguments.batch}).")
-    if arguments.new_sample and labels_file.exists():
-        labels_file.unlink()  # old labels no longer match the new sample
+    try:
+        migrate(connection)
+        sample = None if arguments.new_sample else load_sample(sample_file)
+        if arguments.review:
+            if not sample or not labels_file.exists():
+                print(f"No sample or labels found for batch {arguments.batch} yet. "
+                      "Run this command without --review first to label articles.")
+                return 0
+            articles = {article["id"]: article for article in fetch_articles(connection, sample)}
+            review(sample, articles, arguments.review, labels_file)
+            return 0
+        if sample is None:
+            # A new batch NEVER reuses an article already drawn in another batch.
+            exclude = load_all_samples(BENCH_DIR) - set(load_sample(sample_file) or [])
+            sample = select_sample(connection, count, days, exclude=exclude)
+            if len(sample) < (20 if first else 10):
+                print(f"Only {len(sample)} eligible article(s): run scripts/collect.py first (and wait for new articles).")
+                return 1
+            save_sample(sample_file, sample)
+            print(f"New sample of {len(sample)} articles saved (batch {arguments.batch}).")
+        if arguments.new_sample and labels_file.exists():
+            labels_file.unlink()  # old labels no longer match the new sample
 
-    articles = {article["id"]: article for article in fetch_articles(connection, sample)}
-    if arguments.review:
-        review(sample, articles, arguments.review, labels_file)
-        return 0
-    labels = load_labels(labels_file)
-    print(__doc__.split("Batches:")[0])
-    if not first:
-        print(f"BATCH {arguments.batch}: answer based on title and description only, without looking at the AI's choices. Strict criterion for \"d\":\n"
-              "belongs in an ORDINARY day's briefing with room for only about ten articles total.\n")
-    print(f"{len(labels)}/{len(sample)} already labelled.")
+        articles = {article["id"]: article for article in fetch_articles(connection, sample)}
+        labels = load_labels(labels_file)
+        print(__doc__.split("Batches:")[0])
+        if not first:
+            print(f"BATCH {arguments.batch}: answer based on title and description only, without looking at the AI's choices. Strict criterion for \"d\":\n"
+                  "belongs in an ORDINARY day's briefing with room for only about ten articles total.\n")
+        print(f"{len(labels)}/{len(sample)} already labelled.")
 
-    index = 0
-    while index < len(sample):
-        article_id = sample[index]
-        article = articles.get(article_id)
-        if article is None or (article_id in labels):
-            index += 1
-            continue
-        show(index + 1, len(sample), article, None)
-        try:
-            answer = input("\n[n/r/d/s/u/q] > ").strip().lower()
-        except (EOFError, KeyboardInterrupt):
-            print()
-            break
-        if answer == "q":
-            break
-        if answer == "s":
-            index += 1
-        elif answer == "u":
-            previous = [i for i in range(index) if sample[i] in labels]
-            if previous:
-                index = previous[-1]
-                remove_label(labels_file, sample[index])
+        index = 0
+        while index < len(sample):
+            article_id = sample[index]
+            article = articles.get(article_id)
+            if article is None or (article_id in labels):
+                index += 1
+                continue
+            show(index + 1, len(sample), article, None)
+            try:
+                answer = input("\n[n/r/d/s/u/q] > ").strip().lower()
+            except (EOFError, KeyboardInterrupt):
+                print()
+                break
+            if answer == "q":
+                break
+            if answer == "s":
+                index += 1
+            elif answer == "u":
+                previous = [i for i in range(index) if sample[i] in labels]
+                if previous:
+                    index = previous[-1]
+                    remove_label(labels_file, sample[index])
+                    labels = load_labels(labels_file)
+            elif answer in ("n", "r", "d"):
+                save_label(labels_file, article_id, answer)
                 labels = load_labels(labels_file)
-        elif answer in ("n", "r", "d"):
-            save_label(labels_file, article_id, answer)
-            labels = load_labels(labels_file)
-            index += 1
-        else:
-            print("Unrecognized answer: n, r, d, s, u, or q.")
+                index += 1
+            else:
+                print("Unrecognized answer: n, r, d, s, u, or q.")
 
-    counts = {key: sum(1 for v in labels.values() if v == key) for key in "nrd"}
-    print(f"\n{len(labels)}/{len(sample)} labelled: {counts['n']} no, {counts['r']} relevant, {counts['d']} important.")
-    print("You can resume anytime with the same command.")
-    return 0
+        counts = {key: sum(1 for v in labels.values() if v == key) for key in "nrd"}
+        print(f"\n{len(labels)}/{len(sample)} labelled: {counts['n']} no, {counts['r']} relevant, {counts['d']} important.")
+        print("You can resume anytime with the same command.")
+        return 0
+    finally:
+        connection.close()
 
 
 if __name__ == "__main__":

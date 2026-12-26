@@ -59,7 +59,19 @@ class OllamaClient:
         response = self._request("GET", "/api/tags")
         if response.status_code != 200:
             raise OllamaError(f"Ollama returned HTTP {response.status_code}")
-        return [item["name"] for item in response.json().get("models", [])]
+        try:
+            body = response.json()
+            models = body.get("models", [])
+            if not isinstance(models, list):
+                raise TypeError("models must be a list")
+            names: list[str] = []
+            for item in models:
+                if not isinstance(item, dict) or not isinstance(item.get("name"), str):
+                    raise TypeError("invalid model entry")
+                names.append(item["name"])
+            return names
+        except (ValueError, KeyError, TypeError, AttributeError) as error:
+            raise OllamaError("unreadable response from Ollama") from error
 
     def has_model(self, model: str) -> bool:
         installed = self.list_models()
@@ -103,12 +115,18 @@ class OllamaClient:
         try:
             body = response.json()
             content = body["message"]["content"]
-        except (ValueError, KeyError, TypeError) as error:
+            if not isinstance(content, str):
+                raise TypeError("content must be a string")
+            prompt_tokens = int(body.get("prompt_eval_count") or 0)
+            output_tokens = int(body.get("eval_count") or 0)
+            load_ms = _ns_to_ms(body.get("load_duration"))
+            total_ms = _ns_to_ms(body.get("total_duration"))
+        except (ValueError, KeyError, TypeError, AttributeError) as error:
             raise OllamaError("unreadable response from Ollama") from error
         return ChatResult(
             content=content,
-            prompt_tokens=int(body.get("prompt_eval_count") or 0),
-            output_tokens=int(body.get("eval_count") or 0),
-            load_ms=_ns_to_ms(body.get("load_duration")),
-            total_ms=_ns_to_ms(body.get("total_duration")),
+            prompt_tokens=prompt_tokens,
+            output_tokens=output_tokens,
+            load_ms=load_ms,
+            total_ms=total_ms,
         )
