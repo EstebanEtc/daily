@@ -1,5 +1,5 @@
-"""Erreurs communes à tous les fournisseurs de modèle."""
+"""Errors shared by all model providers."""
 
 
 class LLMError(Exception):
-    """Le fournisseur de modèle est injoignable, mal configuré ou a échoué techniquement."""
+    """The model provider is unreachable, misconfigured, or failed technically."""

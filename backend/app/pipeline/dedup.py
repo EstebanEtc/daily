@@ -1,11 +1,11 @@
-"""Déduplication par titre (niveau 2) : regroupe les articles d'un même sujet.
+"""Title deduplication (level 2): groups articles covering the same story.
 
-Le niveau 1 (même URL canonique = même article) est géré à l'insertion par la clé
-unique ``articles.url_hash``. Ici, on traite le cas « URL différentes, même titre »
-ou titres très proches (``title_similarity_threshold``).
+Level 1 (same canonical URL = same article) is enforced on insert by the unique key
+``articles.url_hash``. Here we handle "different URLs, same title" or very similar
+titles (``title_similarity_threshold``).
 
-Rien n'est supprimé : les articles d'un même sujet partagent un ``cluster_id`` et le
-plus récemment paru est le représentant (vue ``v_article_representative``).
+Nothing is deleted: articles on the same story share a ``cluster_id``, and the most
+recently published one acts as the representative (``v_article_representative`` view).
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ from app.core.timeutil import ISO_FORMAT, parse_iso
 
 
 def _moment(row: sqlite3.Row) -> datetime:
-    """Date de parution, ou à défaut date de première vue."""
+    """Publication date, or first-seen date as fallback."""
     return parse_iso(row["published_at"] or row["first_seen_at"])
 
 
@@ -30,13 +30,13 @@ def assign_title_cluster(
     window_hours: float,
     similarity_threshold: float = 0.85,
 ) -> bool:
-    """Regroupe l'article avec ceux qui ont un titre identique ou très proche, parus à moins de ``window_hours``.
+    """Cluster the article with others sharing an identical or very similar title within ``window_hours``.
 
-    Garde-fous contre les faux regroupements : un titre de moins de ``min_words`` mots n'est
-    jamais utilisé (titres génériques type « Live » ou « Morning briefing »), et deux articles
-    trop éloignés dans le temps ne sont pas liés (rubriques récurrentes).
+    Safeguards against false merges: titles shorter than ``min_words`` are never used
+    (generic headlines like "Live" or "Morning briefing"), and articles too far apart
+    in time are not linked (recurring columns).
 
-    Retourne True si l'article a été rattaché à un sujet.
+    Returns True if the article was attached to a story cluster.
     """
     article = connection.execute(
         "SELECT id, title_key, published_at, first_seen_at, cluster_id FROM articles WHERE id = ?",
@@ -93,7 +93,7 @@ def assign_title_cluster(
 
     if existing_clusters:
         target = min(existing_clusters)
-        for other in existing_clusters - {target}:  # deux sujets en réalité identiques : on fusionne
+        for other in existing_clusters - {target}:  # two clusters turned out to be the same story: merge them
             connection.execute("UPDATE articles SET cluster_id = ? WHERE cluster_id = ?", (target, other))
             connection.execute("DELETE FROM story_clusters WHERE id = ?", (other,))
     else:

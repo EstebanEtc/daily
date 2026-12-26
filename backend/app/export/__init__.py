@@ -1,1 +1,1 @@
-"""Export iCloud Drive et index des archives. Phase 6."""
+"""iCloud Drive export and archive index. Phase 6."""

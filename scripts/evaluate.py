@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Évalue avec le modèle (Ollama) les articles récents qui en ont besoin : c'est ce qui alimente DISCOVER.
+"""Evaluate recent articles that need scoring using the model (Ollama): this powers DISCOVER.
 
-INCRÉMENTAL : seuls sont évalués les articles récents, représentants de leur sujet, non écartés par le préfiltre, et
-sans évaluation à jour (nouveaux, texte corrigé par la source, ou modèle / prompt / profil modifié). Relancer la commande
-ne refait donc rien. Ctrl+C : l'article en cours est terminé, puis l'évaluation s'arrête (reprise possible).
+INCREMENTAL: only recent articles that are topic representatives, pass the prefilter, and lack an
+up-to-date evaluation (new, updated by the source, or modified model / prompt / profile) are evaluated.
+Rerunning the command does no redundant work. Ctrl+C finishes the current article and stops cleanly (resumable).
 
-Prérequis : l'application Ollama est lancée (icône dans la barre de menus) et le modèle est installé.
+Prerequisite: the Ollama app is running (menu bar icon) and the model is installed.
 
-Usage (environnement virtuel actif) :
-    python scripts/evaluate.py                 # évalue ce qui est en attente (plafond : [ai] max_articles_per_run)
-    python scripts/evaluate.py --dry-run       # montre ce qui serait évalué, sans appeler le modèle
-    python scripts/evaluate.py --limit 20      # n'évalue que les 20 articles les plus récents
+Usage (virtual environment active):
+    python scripts/evaluate.py                 # evaluate pending articles (cap: [ai] max_articles_per_run)
+    python scripts/evaluate.py --dry-run       # show what would be evaluated without calling the model
+    python scripts/evaluate.py --limit 20      # evaluate only the 20 most recent articles
 """
 import argparse
 import signal
@@ -31,9 +31,9 @@ from app.selection.thresholds import apply_thresholds, flags_for, thresholds_fro
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Évalue les articles récents avec le modèle.")
-    parser.add_argument("--limit", type=int, help="nombre maximal d'articles à évaluer")
-    parser.add_argument("--dry-run", action="store_true", help="liste ce qui serait évalué, sans appeler le modèle")
+    parser = argparse.ArgumentParser(description="Evaluate recent articles with the model.")
+    parser.add_argument("--limit", type=int, help="maximum number of articles to evaluate")
+    parser.add_argument("--dry-run", action="store_true", help="list what would be evaluated without calling the model")
     arguments = parser.parse_args()
 
     settings = load_settings()
@@ -49,7 +49,7 @@ def main() -> int:
         if not status.ready:
             print(f"✗ {status.error}")
             if not status.reachable:
-                print("  Lancez l'application Ollama (icône dans la barre de menus), puis relancez cette commande.")
+                print("  Start the Ollama app (menu bar icon), then rerun this command.")
             return 1
 
     context = build_context(connection, settings, provider.model)
@@ -57,21 +57,21 @@ def main() -> int:
     reasons = {}
     for candidate in scan.candidates:
         reasons[candidate.reason] = reasons.get(candidate.reason, 0) + 1
-    detail = ", ".join(f"{count} {reason}" for reason, count in reasons.items()) or "rien"
-    print(f"Modèle {context.model} · profil v{context.profile_version} · fenêtre de {settings['prefilter']['freshness_days']} jours")
-    print(f"À évaluer : {len(scan.candidates)} ({detail}) · à jour : {scan.up_to_date} · "
-          f"abandonnés après échecs : {scan.given_up} · écartés par le préfiltre : {scan.rejected}")
+    detail = ", ".join(f"{count} {reason}" for reason, count in reasons.items()) or "none"
+    print(f"Model {context.model} · profile v{context.profile_version} · {settings['prefilter']['freshness_days']}-day window")
+    print(f"To evaluate: {len(scan.candidates)} ({detail}) · up to date: {scan.up_to_date} · "
+          f"given up after failures: {scan.given_up} · rejected by prefilter: {scan.rejected}")
 
     cap = min(arguments.limit or 10**9, settings["ai"]["max_articles_per_run"])
     if arguments.dry_run:
         for candidate in scan.candidates[:15]:
             print(f"  - [{candidate.reason}] {candidate.article['title'][:90]}")
         if len(scan.candidates) > 15:
-            print(f"  ... et {len(scan.candidates) - 15} autres")
-        print(f"(une vraie exécution en traiterait {min(len(scan.candidates), cap)})")
+            print(f"  ... and {len(scan.candidates) - 15} more")
+        print(f"(a real run would process {min(len(scan.candidates), cap)})")
         return 0
     if not scan.candidates:
-        print("Rien à évaluer.")
+        print("Nothing to evaluate.")
         return 0
 
     cancel = {"requested": False}
@@ -80,7 +80,7 @@ def main() -> int:
         if cancel["requested"]:
             raise KeyboardInterrupt
         cancel["requested"] = True
-        print("\n  Arrêt demandé : l'article en cours est terminé, puis l'évaluation s'arrête (Ctrl+C encore pour forcer).", flush=True)
+        print("\n  Stop requested: finishing current article, then stopping evaluation (press Ctrl+C again to force).", flush=True)
 
     previous_handler = signal.signal(signal.SIGINT, on_interrupt)
 
@@ -90,10 +90,10 @@ def main() -> int:
             evaluation = record.evaluation
             relevant, daily = flags_for(evaluation.relevance_score, evaluation.importance_score, relevance_min, importance_min)
             mark = "DAILY" if daily else ("DISCOVER" if relevant else "·")
-            print(f"[{position:>3}/{total}] {record.latency_ms / 1000:4.1f} s  pertinence {evaluation.relevance_score:>2}  "
+            print(f"[{position:>3}/{total}] {record.latency_ms / 1000:4.1f} s  relevance {evaluation.relevance_score:>2}  "
                   f"importance {evaluation.importance_score:>2}  {mark:<8} {title}", flush=True)
         else:
-            print(f"[{position:>3}/{total}] {record.latency_ms / 1000:4.1f} s  ✗ échec : {record.error}  {title}", flush=True)
+            print(f"[{position:>3}/{total}] {record.latency_ms / 1000:4.1f} s  ✗ failed: {record.error}  {title}", flush=True)
 
     run_id = create_run(connection, "manual", [])
     try:
@@ -103,21 +103,21 @@ def main() -> int:
         signal.signal(signal.SIGINT, previous_handler)
 
     if outcome.cancelled:
-        finish_run(connection, run_id, "cancelled", note=f"{outcome.evaluated}/{outcome.to_evaluate} évalués avant l'arrêt")
+        finish_run(connection, run_id, "cancelled", note=f"{outcome.evaluated}/{outcome.to_evaluate} evaluated before stop")
     elif outcome.aborted:
         finish_run(connection, run_id, "failed", error=outcome.aborted)
     else:
         finish_run(connection, run_id, "succeeded")
 
     average = outcome.duration_s / outcome.evaluated if outcome.evaluated else 0
-    print(f"\n{outcome.succeeded} évalués, {outcome.failed} en échec ; {outcome.relevant} pertinents (seuil {relevance_min}), "
-          f"{outcome.daily} importants (seuil {importance_min}) ; {outcome.duration_s / 60:.1f} min, {average:.1f} s par article.")
+    print(f"\n{outcome.succeeded} evaluated, {outcome.failed} failed; {outcome.relevant} relevant (threshold {relevance_min}), "
+          f"{outcome.daily} important (threshold {importance_min}); {outcome.duration_s / 60:.1f} min, {average:.1f} s per article.")
     if outcome.deferred:
-        print(f"{outcome.deferred} article(s) restent à évaluer (plafond atteint) : relancez la commande pour la suite.")
+        print(f"{outcome.deferred} article(s) still to evaluate (cap reached): rerun the command to continue.")
     if outcome.cancelled:
-        print("Évaluation interrompue : relancez la commande pour reprendre.")
+        print("Evaluation interrupted: rerun the command to resume.")
     if outcome.aborted:
-        print(f"✗ Arrêtée : {outcome.aborted}. Vérifiez qu'Ollama tourne, puis relancez : la reprise est automatique.")
+        print(f"✗ Stopped: {outcome.aborted}. Check that Ollama is running, then rerun: it resumes automatically.")
         return 1
     return 0
 

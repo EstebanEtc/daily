@@ -30,23 +30,23 @@ export function DailyPage({
           <h1>DAILY</h1>
           {issue && (
             <p className="meta">
-              Numéro du {issue.issue_date}
-              {issue.revision > 1 ? ` · révision ${issue.revision}` : ""}
+              Issue of {issue.issue_date}
+              {issue.revision > 1 ? ` · revision ${issue.revision}` : ""}
               {` · ${plural(total, "article")}`}
-              {issue.exported_path ? " · Exporté iCloud" : ""}
+              {issue.exported_path ? " · Exported to iCloud" : ""}
             </p>
           )}
         </div>
         <div className="daily-actions">
           {issues.length > 0 && (
             <select
-              aria-label="Numéro DAILY"
+              aria-label="DAILY issue"
               value={issue?.id ?? issues[0]!.id}
               onChange={(event) => onSelectIssue(Number(event.target.value))}
             >
               {issues.map((item) => (
                 <option key={item.id} value={item.id}>
-                  {item.issue_date}{item.revision > 1 ? ` (rév. ${item.revision})` : ""} — {plural(item.item_count, "article")}
+                  {item.issue_date}{item.revision > 1 ? ` (rev. ${item.revision})` : ""} — {plural(item.item_count, "article")}
                 </option>
               ))}
             </select>
@@ -54,15 +54,15 @@ export function DailyPage({
           {issue?.has_html && (
             <>
               <a className="button-link" href={dailyHtmlUrl(issue.id)} target="_blank" rel="noopener noreferrer">
-                Version HTML
+                HTML version
               </a>
               <button type="button" onClick={() => onExport(issue.id)}>
-                Exporter iCloud
+                Export to iCloud
               </button>
             </>
           )}
           <button type="button" className="primary" onClick={onGenerate} disabled={generating}>
-            {generating ? "Génération…" : "Récap"}
+            {generating ? "Generating…" : "Recap"}
           </button>
         </div>
       </header>
@@ -70,16 +70,16 @@ export function DailyPage({
       {status === "error" && (
         <div className="panel" role="alert">
           <p className="error">{error}</p>
-          <button type="button" onClick={onRetry}>Réessayer</button>
+          <button type="button" onClick={onRetry}>Retry</button>
         </div>
       )}
 
-      {status === "loading" && <p className="muted" role="status">Chargement…</p>}
+      {status === "loading" && <p className="muted" role="status">Loading…</p>}
 
       {status === "ready" && !issue && (
         <div className="panel">
           <p className="muted">
-            Aucun numéro DAILY généré pour l'instant. Cliquez sur « Récap » pour créer le briefing du jour.
+            No DAILY issue generated yet. Click "Recap" to create today's briefing.
           </p>
         </div>
       )}
@@ -87,7 +87,7 @@ export function DailyPage({
       {status === "ready" && issue && (
         <>
           {issue.sections.length > 1 && (
-            <nav className="daily-toc" aria-label="Rubriques DAILY">
+            <nav className="daily-toc" aria-label="DAILY sections">
               {issue.sections.map((section) => (
                 <button
                   key={section.key}
@@ -110,7 +110,7 @@ export function DailyPage({
                   return (
                     <li key={item.id} className="panel daily-item" data-read={item.is_read}>
                       <h3>
-                        {!item.is_read && <span className="dot" role="img" aria-label="non lu" />}
+                        {!item.is_read && <span className="dot" role="img" aria-label="unread" />}
                         {isSafeUrl(item.url) ? (
                           <a
                             href={item.url}
@@ -136,12 +136,12 @@ export function DailyPage({
                       {item.description && <p className="daily-desc">{item.description}</p>}
                       {item.reason_snapshot && <p className="eval-reason">{item.reason_snapshot}</p>}
                       <div className="actions">
-                        <button type="button" onClick={() => onOpenArticle(item)}>Ouvrir l'article</button>
+                        <button type="button" onClick={() => onOpenArticle(item)}>Open article</button>
                         <button type="button" aria-pressed={item.is_favorite} onClick={() => onToggleFavorite(item)}>
-                          {item.is_favorite ? "★ Retirer des favoris" : "☆ Ajouter aux favoris"}
+                          {item.is_favorite ? "★ Remove from favorites" : "☆ Add to favorites"}
                         </button>
                         <button type="button" onClick={() => onToggleRead(item)}>
-                          {item.is_read ? "Marquer comme non lu" : "Marquer comme lu"}
+                          {item.is_read ? "Mark as unread" : "Mark as read"}
                         </button>
                       </div>
                     </li>

@@ -1,6 +1,6 @@
-"""Application FastAPI de DAILY : assemble les routes, la base et la collecte en arrière-plan.
+"""FastAPI application for DAILY: wires together routes, database, and background collection.
 
-``create_app`` est une fabrique : les tests lui fournissent une base temporaire et un faux client HTTP.
+``create_app`` is a factory: tests pass a temporary database and a fake HTTP client.
 """
 from __future__ import annotations
 
@@ -25,13 +25,13 @@ from app.db.seed import sync_categories
 from app.selection.thresholds import apply_thresholds, thresholds_from
 from app.pipeline.manager import PipelineManager, fail_interrupted_runs
 
-# Seules ces adresses peuvent atteindre l'API : protège d'un site web malveillant qui tenterait de la
-# joindre via le navigateur (attaque par « DNS rebinding »). Aucun CORS n'est activé non plus.
+# Only these hosts can reach the API: protects against a malicious website attempting to
+# contact it via the browser (DNS rebinding attack). No CORS is enabled either.
 ALLOWED_HOSTS = ["127.0.0.1", "localhost"]
 
-# Politique de sécurité de l'interface : scripts et styles uniquement depuis l'application elle-même, aucune connexion
-# vers un autre site, aucune intégration dans une autre page. Seules les images des articles peuvent venir d'ailleurs.
-# (Appliquée à l'interface seulement : la documentation /docs charge ses propres ressources.)
+# Security policy for the UI: scripts and styles only from the app itself, no connections
+# to external sites, no embedding in another page. Only article images may load externally.
+# (Applied to the UI only: the /docs documentation loads its own assets.)
 CONTENT_SECURITY_POLICY = (
     "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: http: data:; "
     "connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
@@ -39,7 +39,7 @@ CONTENT_SECURITY_POLICY = (
 
 
 class InterfaceFiles(StaticFiles):
-    """Fichiers de l'interface compilée, avec en-têtes de sécurité."""
+    """Compiled frontend files served with security headers."""
 
     async def get_response(self, path, scope):
         response = await super().get_response(path, scope)
@@ -55,7 +55,7 @@ _MUTATING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 
 def _is_cross_site_request(request: Request) -> bool:
-    """Refuse toute mutation provenant d'une origine ou d'un site tiers (protection CSRF)."""
+    """Reject any mutating request originating from a third-party origin or site (CSRF protection)."""
     origin = request.headers.get("origin")
     if origin is not None:
         if origin.strip().lower() == "null" or urlsplit(origin).hostname not in ALLOWED_HOSTS:
@@ -78,7 +78,7 @@ def create_app(
     settings = settings or load_settings()
     db_path = Path(db_path) if db_path else resolve_path(settings["paths"]["database"])
     client_factory = http_client_factory or (lambda: make_client(settings["collector"]))
-    shared_provider: list[LLMProvider] = []  # créé à la demande, partagé (les clients HTTP sont réutilisables)
+    shared_provider: list[LLMProvider] = []  # lazily created and shared (HTTP clients are reusable)
 
     def default_provider() -> LLMProvider:
         if not shared_provider:
@@ -93,7 +93,7 @@ def create_app(
         try:
             migrate(connection)
             sync_categories(connection, load_categories())
-            apply_thresholds(connection, *thresholds_from(settings))  # un seuil modifié s'applique aux évaluations existantes
+            apply_thresholds(connection, *thresholds_from(settings))  # updated thresholds apply to existing evaluations
         finally:
             connection.close()
         fail_interrupted_runs(db_path)
@@ -106,7 +106,7 @@ def create_app(
     app = FastAPI(
         title="DAILY",
         version="1.0.0",
-        description="API locale de DAILY : FEED (lecteur RSS) et DISCOVER (sélection par IA). Écoute uniquement sur 127.0.0.1.",
+        description="Local DAILY API: FEED (RSS reader) and DISCOVER (AI curation). Listens on 127.0.0.1 only.",
         lifespan=lifespan,
     )
     app.state.settings = settings
@@ -120,12 +120,12 @@ def create_app(
     @app.middleware("http")
     async def reject_cross_site_mutations(request: Request, call_next):
         if request.method in _MUTATING_METHODS and _is_cross_site_request(request):
-            return JSONResponse({"detail": "requête inter-sites refusée"}, status_code=403)
+            return JSONResponse({"detail": "cross-site request rejected"}, status_code=403)
         return await call_next(request)
     for module in (articles, folders, sources, runs, ai, discover, daily, settings_api):
         app.include_router(module.router)
 
-    # Monté en dernier : les routes /api et /docs gardent la priorité. Absent tant que l'interface n'est pas compilée.
+    # Mounted last so /api and /docs keep priority. Absent until the frontend is built.
     interface = resolve_path(settings["paths"].get("frontend_dist", "frontend/dist"))
     if (interface / "index.html").is_file():
         app.mount("/", InterfaceFiles(directory=interface, html=True), name="interface")

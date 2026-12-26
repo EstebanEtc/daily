@@ -1,1 +1,1 @@
-"""Outils de calibration de l'IA (échantillon, étiquettes, mesures). Phase 2b ; développement uniquement."""
+"""AI calibration tools (sample, labels, metrics). Phase 2b; development only."""

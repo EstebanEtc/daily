@@ -11,8 +11,8 @@ def test_confusion_and_scores():
 
 
 def test_undefined_scores_are_none_not_zero_division():
-    assert confusion([False, False], [False, False]).precision is None     # rien de prédit
-    assert confusion([False, False], [False, False]).recall is None        # aucun positif attendu
+    assert confusion([False, False], [False, False]).precision is None     # nothing predicted
+    assert confusion([False, False], [False, False]).recall is None        # no positives expected
     assert confusion([False, False], [False, False]).f1 is None
     assert confusion([True, False], [False, False]).f1 is None
 
@@ -42,12 +42,12 @@ def test_percentile_and_timing_summary():
 
 
 def test_auc_measures_ranking_independently_of_threshold_and_base_rate():
-    assert auc([True, True, False, False], [9, 8, 3, 2]) == 1.0          # classement parfait
-    assert auc([True, True, False, False], [2, 3, 8, 9]) == 0.0          # classement inversé
-    assert auc([True, False, True, False], [5, 5, 5, 5]) == 0.5          # scores identiques : hasard
+    assert auc([True, True, False, False], [9, 8, 3, 2]) == 1.0          # perfect ranking
+    assert auc([True, True, False, False], [2, 3, 8, 9]) == 0.0          # inverted ranking
+    assert auc([True, False, True, False], [5, 5, 5, 5]) == 0.5          # tied scores: chance
     assert auc([True, False], [5, 5]) == 0.5
-    assert auc([True, True, False], [9, 4, 4]) == pytest.approx(0.75)    # (1 + 0,5) / 2
-    # même classement avec 2 ou 20 positifs : la proportion de positifs ne change rien
+    assert auc([True, True, False], [9, 4, 4]) == pytest.approx(0.75)    # (1 + 0.5) / 2
+    # same ranking with 2 vs 20 positives: base rate makes no difference
     assert auc([True] * 2 + [False] * 8, [9] * 2 + [1] * 8) == auc([True] * 20 + [False] * 80, [9] * 20 + [1] * 80)
 
 

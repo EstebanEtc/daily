@@ -1,10 +1,9 @@
-"""Échantillon d'articles et étiquettes de l'utilisateur (jeu de référence).
+"""Article sample and user labels (reference dataset).
 
-Fichiers (dans data/benchmark/, ignorés par git) :
-- sample.json : liste d'identifiants d'articles, fixée une fois pour que tous les modèles soient
-  comparés sur exactement les mêmes articles ;
-- labels.json : {"id": "n" | "r" | "d"} ; « n » = pas pour moi, « r » = pertinent (DISCOVER seulement),
-  « d » = à lire dans le briefing du matin (DAILY).
+Files (under data/benchmark/, gitignored):
+- sample.json: list of article IDs, fixed once so all models are compared on the exact same articles;
+- labels.json: {"id": "n" | "r" | "d"}; "n" = not for me, "r" = relevant (DISCOVER only),
+  "d" = must-read in the morning briefing (DAILY).
 """
 from __future__ import annotations
 
@@ -21,15 +20,15 @@ VALID_LABELS = ("n", "r", "d")
 
 
 def batch_files(bench_dir: Path, batch: int = 1) -> tuple[Path, Path]:
-    """Fichiers (échantillon, étiquettes) d'un lot. Le lot 1 garde les noms historiques (phase 2b)."""
+    """(sample, labels) files for a batch. Batch 1 keeps the historical filenames (phase 2b)."""
     if batch < 1:
-        raise ValueError("le numéro de lot commence à 1")
+        raise ValueError("batch number starts at 1")
     suffix = "" if batch == 1 else f"_b{batch}"
     return bench_dir / f"sample{suffix}.json", bench_dir / f"labels{suffix}.json"
 
 
 def load_all_labels(bench_dir: Path) -> dict[int, str]:
-    """Étiquettes de TOUS les lots existants, fusionnées (un article n'est normalement que dans un seul lot)."""
+    """Labels from ALL existing batches merged together (an article normally belongs to only one batch)."""
     labels: dict[int, str] = {}
     for batch in range(1, 10):
         labels.update(load_labels(batch_files(bench_dir, batch)[1]))
@@ -37,7 +36,7 @@ def load_all_labels(bench_dir: Path) -> dict[int, str]:
 
 
 def load_all_samples(bench_dir: Path) -> set[int]:
-    """Identifiants de tous les échantillons déjà tirés (pour qu'un nouveau lot n'en reprenne aucun)."""
+    """IDs from all previously drawn samples (so a new batch does not repeat any)."""
     return {article_id for batch in range(1, 10) for article_id in (load_sample(batch_files(bench_dir, batch)[0]) or [])}
 
 
@@ -49,10 +48,10 @@ def select_sample(
     now: datetime | None = None,
     exclude: set[int] | frozenset[int] = frozenset(),
 ) -> list[int]:
-    """Choisit ``count`` articles récents, un tour de rôle par source (reproductible).
+    """Pick ``count`` recent articles round-robin across sources (reproducible).
 
-    Seuls les articles représentants (pas les doublons) et datés des ``days`` derniers jours sont retenus.
-    Le tour de rôle évite qu'une source très prolifique (Nature, Physics World) domine l'échantillon.
+    Only representative articles (no duplicates) published in the last ``days`` days are eligible.
+    Round-robin prevents a prolific source (Nature, Physics World) from dominating the sample.
     """
     reference = now or datetime.now(timezone.utc)
     since = (reference - timedelta(days=days)).strftime(ISO_FORMAT)
@@ -89,12 +88,12 @@ def select_sample(
 
 
 def review_queue(sample: list[int], labels: dict[int, str], letter: str) -> list[int]:
-    """Articles de l'échantillon (dans l'ordre) actuellement étiquetés ``letter``, à réexaminer."""
+    """Sample articles (in order) currently labeled ``letter``, to review again."""
     return [article_id for article_id in sample if labels.get(article_id) == letter]
 
 
 def fetch_articles(connection: sqlite3.Connection, article_ids: list[int]) -> list[dict]:
-    """Articles (champs utiles à l'évaluation) dans l'ordre demandé ; source = la première qui l'a publié."""
+    """Articles (fields needed for evaluation) in the requested order; source = first one to publish it."""
     articles = []
     for article_id in article_ids:
         row = connection.execute(
@@ -113,11 +112,11 @@ def fetch_articles(connection: sqlite3.Connection, article_ids: list[int]) -> li
     return articles
 
 
-# ---------------------------------------------------------------- fichiers JSON
+# ---------------------------------------------------------------- JSON files
 
 
 def _write_json(path: Path, data: object) -> None:
-    """Écriture atomique : un Ctrl-C ne peut pas laisser un fichier à moitié écrit."""
+    """Atomic write: Ctrl-C cannot leave a half-written file."""
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(path.suffix + ".tmp")
     temporary.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -140,7 +139,7 @@ def load_labels(path: Path) -> dict[int, str]:
 
 def save_label(path: Path, article_id: int, label: str) -> None:
     if label not in VALID_LABELS:
-        raise ValueError(f"étiquette invalide : {label!r} (attendu : {', '.join(VALID_LABELS)})")
+        raise ValueError(f"invalid label: {label!r} (expected: {', '.join(VALID_LABELS)})")
     labels = load_labels(path)
     labels[article_id] = label
     _write_json(path, {str(key): value for key, value in labels.items()})

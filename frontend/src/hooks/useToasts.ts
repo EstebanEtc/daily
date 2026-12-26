@@ -6,7 +6,7 @@ export interface Toast {
   kind: "info" | "error";
 }
 
-/** Notifications éphémères (les erreurs restent deux fois plus longtemps). */
+/** Ephemeral notifications (errors stay twice as long). */
 export function useToasts(durationMs = 5000) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const nextId = useRef(1);

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Compile l'interface (React + Vite + TypeScript) dans frontend/dist, servie ensuite par python scripts/run.py.
+"""Build the frontend (React + Vite + TypeScript) into frontend/dist, then served by python scripts/run.py.
 
-Prérequis : Node.js et npm (brew install node@22). Nécessaire seulement après une modification du dossier frontend/ ;
-l'interface livrée est déjà compilée.
+Prerequisites: Node.js and npm (brew install node@22). Only needed after editing frontend/;
+the shipped interface is already built.
 
-Usage :
+Usage:
     python scripts/build_frontend.py
 """
 import shutil
@@ -22,16 +22,16 @@ def run(command: list[str]) -> None:
 
 def main() -> int:
     if shutil.which("npm") is None:
-        print("npm est introuvable. Installez Node.js : brew install node@22")
+        print("npm not found. Install Node.js: brew install node@22")
         return 1
     try:
         if not (FRONTEND / "node_modules").exists():
-            run(["npm", "ci"])  # installe exactement les versions de package-lock.json
+            run(["npm", "ci"])  # install exact versions from package-lock.json
         run(["npm", "run", "build"])
     except subprocess.CalledProcessError as error:
-        print(f"Échec de la commande (code {error.returncode}).")
+        print(f"Command failed (exit code {error.returncode}).")
         return 1
-    print("Interface compilée dans frontend/dist.")
+    print("Frontend built into frontend/dist.")
     return 0
 
 

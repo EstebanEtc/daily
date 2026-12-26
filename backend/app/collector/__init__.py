@@ -1,1 +1,1 @@
-"""Collecte RSS : téléchargement, parsing, normalisation. Phase 2."""
+"""RSS collection: fetching, parsing, and normalization. Phase 2."""

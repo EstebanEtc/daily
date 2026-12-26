@@ -1,1 +1,1 @@
-"""Configuration et utilitaires transverses."""
+"""Configuration and shared utilities."""

@@ -17,11 +17,11 @@ export interface PageResult<T extends ArticleOut> {
 }
 
 /**
- * Liste paginée par curseur, partagée entre FEED et DISCOVER.
+ * Cursor-paginated list shared between FEED and DISCOVER.
  *
- * - Un changement de filtre repart de zéro (liste vidée) ; un changement de ``version``
- *   recharge en gardant la liste affichée jusqu'à l'arrivée des nouvelles données.
- * - Si ``enabled`` vaut false (autre onglet actif), aucune requête n'est lancée.
+ * - A filter change starts from scratch (list cleared); a ``version`` change
+ *   reloads while keeping the displayed list until new data arrives.
+ * - If ``enabled`` is false (another tab is active), no request is sent.
  */
 export function usePagedArticles<T extends ArticleOut>(
   filter: string,

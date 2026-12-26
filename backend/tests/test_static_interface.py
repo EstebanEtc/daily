@@ -13,7 +13,7 @@ def dist(tmp_path) -> Path:
     (interface / "assets").mkdir(parents=True)
     (interface / "index.html").write_text("<!doctype html><title>DAILY-TEST</title><div id=root></div>")
     (interface / "assets" / "app.js").write_text("console.log('ok')")
-    (tmp_path / "secret.txt").write_text("hors de l'interface")
+    (tmp_path / "secret.txt").write_text("outside the interface")
     return interface
 
 
@@ -45,16 +45,16 @@ def test_api_and_docs_keep_priority_over_the_interface(tmp_path, dist):
         assert client.get("/api/health").json()["status"] == "ok"
         docs = client.get("/docs")
         assert docs.status_code == 200 and "swagger" in docs.text.lower()
-        assert "content-security-policy" not in docs.headers           # la documentation charge ses propres ressources
+        assert "content-security-policy" not in docs.headers           # docs load their own resources
         assert client.get("/openapi.json").status_code == 200
         assert "content-security-policy" not in client.get("/api/health").headers
 
 
-@pytest.mark.parametrize("path", ["/inexistant", "/assets/absent.js", "/..%2fsecret.txt", "/%2e%2e/secret.txt", "/assets/..%2f..%2fsecret.txt"])
+@pytest.mark.parametrize("path", ["/nonexistent", "/assets/missing.js", "/..%2fsecret.txt", "/%2e%2e/secret.txt", "/assets/..%2f..%2fsecret.txt"])
 def test_unknown_paths_and_traversal_attempts_are_404(tmp_path, dist, path):
     with client_for(tmp_path, dist) as client:
         response = client.get(path)
-        assert response.status_code == 404 and "hors de l'interface" not in response.text
+        assert response.status_code == 404 and "outside the interface" not in response.text
 
 
 def test_without_a_built_interface_only_the_api_is_served(tmp_path):

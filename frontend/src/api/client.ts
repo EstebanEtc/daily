@@ -6,7 +6,7 @@ import type {
   SourceCreate, SourceOut, SourcePatch,
 } from "./types";
 
-/** Erreur de l'API (ou réseau : status 0). ``message`` est déjà lisible par l'utilisateur. */
+/** API error (or network error: status 0). ``message`` is already user-readable. */
 export class ApiError extends Error {
   readonly status: number;
   readonly detail: unknown;
@@ -21,12 +21,12 @@ export class ApiError extends Error {
 
 let baseUrl: string = (import.meta.env?.VITE_API_BASE as string | undefined) ?? "";
 
-/** Permet de pointer le client vers une autre adresse (tests d'intégration contre un vrai serveur). */
+/** Allows pointing the client to a different address (integration tests against a live server). */
 export function configureApi(options: { baseUrl?: string }): void {
   if (options.baseUrl !== undefined) baseUrl = options.baseUrl;
 }
 
-/** Transforme le champ « detail » d'une erreur FastAPI en phrase lisible. */
+/** Converts a FastAPI error "detail" field into a readable sentence. */
 export function describeDetail(detail: unknown, fallback: string): string {
   if (typeof detail === "string" && detail) return detail;
   if (Array.isArray(detail)) {
@@ -34,7 +34,7 @@ export function describeDetail(detail: unknown, fallback: string): string {
       .map((item) => (item && typeof item === "object" && "msg" in item ? String((item as { msg: unknown }).msg) : ""))
       .filter(Boolean)
       .map((message) => message.replace(/^Value error, /, ""));
-    if (messages.length) return messages.join(" ; ");
+    if (messages.length) return messages.join("; ");
   }
   if (detail && typeof detail === "object" && "message" in detail) {
     const message = (detail as { message: unknown }).message;
@@ -53,10 +53,10 @@ async function request<T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", p
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch (error) {
-    // Annulation volontaire (changement de filtre, démontage) : ce n'est pas une panne réseau. On teste le NOM de
-    // l'erreur et non sa classe : l'erreur peut venir d'un autre contexte JavaScript (iframe, jsdom).
+    // Intentional cancellation (filter change, unmount): not a network failure. Check the error NAME
+    // rather than its class, as the error may originate from another JavaScript realm (iframe, jsdom).
     if (typeof error === "object" && error !== null && (error as { name?: unknown }).name === "AbortError") throw error;
-    throw new ApiError(0, "Impossible de joindre DAILY. L'application est-elle lancée ?");
+    throw new ApiError(0, "Unable to reach DAILY. Is the application running?");
   }
   if (response.status === 204) return undefined as T;
 
@@ -71,7 +71,7 @@ async function request<T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", p
   }
   if (!response.ok) {
     const detail = payload && typeof payload === "object" && "detail" in payload ? (payload as { detail: unknown }).detail : payload;
-    throw new ApiError(response.status, describeDetail(detail, `Erreur ${response.status}`), detail);
+    throw new ApiError(response.status, describeDetail(detail, `Error ${response.status}`), detail);
   }
   return payload as T;
 }
@@ -91,10 +91,10 @@ export interface ArticleQuery {
 }
 
 export interface DiscoverQuery {
-  category?: string;            // clé de catégorie, ou « none » pour les articles sans catégorie
+  category?: string;            // category key, or "none" for uncategorized articles
   sourceId?: number;
   period?: Period;
-  selectedOn?: string;          // AAAA-MM-JJ (historique des sélections)
+  selectedOn?: string;          // YYYY-MM-DD (selection history)
   q?: string;
   unread?: boolean;
   favorites?: boolean;
@@ -159,7 +159,7 @@ export const api = {
   patchSource: (id: number, patch: SourcePatch) => request<SourceOut>("PATCH", `/api/sources/${id}`, patch),
   archiveSource: (id: number) => request<void>("DELETE", `/api/sources/${id}`),
 
-  /** ``evaluate`` : évaluer aussi les articles par l'IA après la collecte (ignoré, avec une remarque, si Ollama est absent). */
+  /** ``evaluate``: also evaluate articles with AI after collection (skipped, with a note, if Ollama is unavailable). */
   startCollect: (sourceIds?: number[], options: { evaluate?: boolean } = {}) => {
     const body: CollectRequest = {};
     if (sourceIds) body.source_ids = sourceIds;

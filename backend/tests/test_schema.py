@@ -1,4 +1,4 @@
-"""Tests des règles métier portées par le schéma."""
+"""Tests for business rules enforced by the database schema."""
 import sqlite3
 
 import pytest
@@ -42,7 +42,7 @@ def test_only_one_current_evaluation_per_article(db):
     with pytest.raises(sqlite3.IntegrityError):
         add_eval(db, article_id)
     db.execute("UPDATE ai_evaluations SET is_current = 0")
-    add_eval(db, article_id, relevance_score=9)  # une réévaluation est possible, l'historique reste
+    add_eval(db, article_id, relevance_score=9)  # re-evaluation is allowed; history stays
     assert db.execute("SELECT COUNT(*) FROM ai_evaluations").fetchone()[0] == 2
 
 
@@ -60,7 +60,7 @@ def test_representative_is_the_latest_published(db):
     representatives = {row[0] for row in db.execute("SELECT article_id FROM v_article_representative")}
     assert representatives == {new, alone}
     assert old not in representatives
-    # « ne jamais perdre un article » : l'ancien doublon est toujours en base
+    # "never lose an article": older duplicate stays in the DB
     assert db.execute("SELECT COUNT(*) FROM articles").fetchone()[0] == 3
 
 
@@ -96,34 +96,34 @@ def test_reevaluation_keeps_manual_decisions_and_state(db):
 def test_unevaluated_article_is_visible_with_defaults(db):
     article_id = add_article(db, "h1")
     row = db.execute("SELECT * FROM v_article_effective WHERE article_id = ?", (article_id,)).fetchone()
-    assert (row["relevant"], row["daily"], row["is_read"]) == (0, 0, 0)  # reste dans FEED
+    assert (row["relevant"], row["daily"], row["is_read"]) == (0, 0, 0)  # stays in FEED
 
 
 def test_full_text_search_follows_inserts_updates_deletes(db):
-    article_id = add_article(db, "h1", title="Intrication quantique", description="Résultat expérimental")
+    article_id = add_article(db, "h1", title="Quantum entanglement", description="Experimental résumé")
     search = "SELECT rowid FROM articles_fts WHERE articles_fts MATCH ?"
-    assert [r[0] for r in db.execute(search, ("intrication",))] == [article_id]
-    # recherche insensible aux accents et à la casse
+    assert [r[0] for r in db.execute(search, ("entanglement",))] == [article_id]
+    # accent- and case-insensitive search
     assert [r[0] for r in db.execute(search, ("EXPERIMENTAL",))] == [article_id]
-    assert [r[0] for r in db.execute(search, ("resultat",))] == [article_id]
-    db.execute("UPDATE articles SET title = 'Trou noir' WHERE id = ?", (article_id,))
-    assert [r[0] for r in db.execute(search, ("intrication",))] == []
-    assert [r[0] for r in db.execute(search, ("noir",))] == [article_id]
+    assert [r[0] for r in db.execute(search, ("resume",))] == [article_id]
+    db.execute("UPDATE articles SET title = 'Black hole' WHERE id = ?", (article_id,))
+    assert [r[0] for r in db.execute(search, ("entanglement",))] == []
+    assert [r[0] for r in db.execute(search, ("hole",))] == [article_id]
     db.execute("DELETE FROM articles WHERE id = ?", (article_id,))
-    assert [r[0] for r in db.execute(search, ("noir",))] == []
+    assert [r[0] for r in db.execute(search, ("hole",))] == []
 
 
 def test_daily_issue_snapshot_is_independent_of_later_evaluations(db):
     article_id = add_article(db, "h1")
-    add_eval(db, article_id, reason="raison du jour")
+    add_eval(db, article_id, reason="reason of the day")
     db.execute("INSERT INTO daily_issues (issue_date) VALUES ('2026-11-23')")
     db.execute(
         "INSERT INTO daily_issue_items (issue_id, article_id, section, rank, reason_snapshot)"
-        " VALUES (1, ?, 'physics_mathematics', 1, 'raison du jour')", (article_id,))
+        " VALUES (1, ?, 'physics_mathematics', 1, 'reason of the day')", (article_id,))
     db.execute("UPDATE ai_evaluations SET is_current = 0")
-    add_eval(db, article_id, reason="nouvelle raison", daily=0)
+    add_eval(db, article_id, reason="new reason", daily=0)
     snapshot = db.execute("SELECT reason_snapshot, section FROM daily_issue_items").fetchone()
-    assert (snapshot["reason_snapshot"], snapshot["section"]) == ("raison du jour", "physics_mathematics")
+    assert (snapshot["reason_snapshot"], snapshot["section"]) == ("reason of the day", "physics_mathematics")
 
 
 def test_issue_section_must_be_valid(db):

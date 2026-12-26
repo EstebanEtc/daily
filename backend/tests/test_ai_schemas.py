@@ -6,7 +6,7 @@ from app.ai.schemas import EvaluationError, evaluation_json_schema, parse_evalua
 
 CATEGORIES = {"quantum_physics", "economy", "other"}
 GOOD = {
-    "category": "economy", "reason": "Accord commercial majeur entre deux blocs.",
+    "category": "economy", "reason": "Major trade agreement between two blocs.",
     "relevance_score": 8, "importance_score": 6, "relevant": True, "daily": False,
 }
 
@@ -23,15 +23,15 @@ def test_valid_evaluation_is_accepted():
 @pytest.mark.parametrize(
     "change",
     [
-        {"relevance_score": "8"},          # pas de conversion de types
-        {"relevance_score": True},         # un booléen n'est pas un entier
-        {"relevance_score": 11},           # hors échelle
+        {"relevance_score": "8"},          # no type coercion
+        {"relevance_score": True},         # booleans are not integers
+        {"relevance_score": 11},           # out of range
         {"importance_score": -1},
-        {"category": "sport"},             # catégorie inconnue
-        {"relevant": 1},                   # un entier n'est pas un booléen
+        {"category": "sport"},             # unknown category
+        {"relevant": 1},                   # integers are not booleans
         {"reason": ""},
         {"reason": "x" * 401},
-        {"unexpected": "champ en trop"},
+        {"unexpected": "extra field"},
     ],
 )
 def test_invalid_evaluations_are_rejected(change):
@@ -52,10 +52,10 @@ def test_scale_is_configurable():
     with pytest.raises(EvaluationError):
         parse({**on_four_levels, "relevance_score": 4}, scale_max=3)
     with pytest.raises(EvaluationError):
-        parse(GOOD, scale_max=3)  # importance_score = 6 : valide sur 0-10, pas sur 0-3
+        parse(GOOD, scale_max=3)  # importance_score = 6: valid on 0-10, not on 0-3
 
 
-@pytest.mark.parametrize("raw", ["pas du json", "", '{"category": "economy"', "[1, 2]", "null"])
+@pytest.mark.parametrize("raw", ["not json", "", '{"category": "economy"', "[1, 2]", "null"])
 def test_non_object_or_broken_json_is_rejected(raw):
     with pytest.raises(EvaluationError):
         parse_evaluation(raw, CATEGORIES)
@@ -64,7 +64,7 @@ def test_non_object_or_broken_json_is_rejected(raw):
 def test_json_schema_constrains_generation():
     schema = evaluation_json_schema(["economy", "other"], scale_max=3)
     properties = schema["properties"]
-    assert list(properties)[:2] == ["category", "reason"]          # la justification précède les scores
+    assert list(properties)[:2] == ["category", "reason"]          # reason precedes scores
     assert properties["category"]["enum"] == ["economy", "other"]
     assert properties["relevance_score"] == {"type": "integer", "minimum": 0, "maximum": 3}
     assert schema["additionalProperties"] is False

@@ -1,7 +1,7 @@
-"""Préfiltre déterministe : écarte avant le modèle les articles manifestement hors sujet (quiz, podcast, newsletter...).
+"""Deterministic prefilter: drops obviously off-topic articles (quizzes, podcasts, newsletters...) before the model.
 
-Un article écarté n'est JAMAIS supprimé : il reste dans FEED, avec la raison visible. Les règles se modifient dans
-settings.toml ([prefilter] reject_title_patterns) et s'appliquent au passage suivant, dans les deux sens.
+A rejected article is NEVER deleted: it stays in FEED with the reason visible. Rules are configured in
+settings.toml ([prefilter] reject_title_patterns) and apply on the next pass, in both directions.
 """
 from __future__ import annotations
 
@@ -15,9 +15,9 @@ from app.core.timeutil import ISO_FORMAT
 
 @dataclass(frozen=True)
 class Rule:
-    label: str          # motif tel qu'écrit dans les réglages (affiché dans la raison)
-    key: str            # motif normalisé
-    anchored: bool      # True : doit commencer le titre
+    label: str          # pattern as written in settings (displayed in the reason)
+    key: str            # normalized pattern
+    anchored: bool      # True: must start the title
 
 
 def compile_rules(patterns: list[str]) -> list[Rule]:
@@ -31,7 +31,7 @@ def compile_rules(patterns: list[str]) -> list[Rule]:
 
 
 def match_title(key: str, rules: list[Rule]) -> Rule | None:
-    """Première règle qui s'applique au titre normalisé (par mots entiers : « live » ne touche pas « delivery »)."""
+    """First rule matching the normalized title (whole words only: "live" does not match "delivery")."""
     padded = f" {key} "
     for rule in rules:
         if (padded.startswith(f" {rule.key} ") if rule.anchored else f" {rule.key} " in padded):
@@ -40,7 +40,7 @@ def match_title(key: str, rules: list[Rule]) -> Rule | None:
 
 
 def freshness_since(settings: dict, now: datetime | None = None) -> str:
-    """Date ISO avant laquelle un article est trop ancien pour être évalué automatiquement."""
+    """ISO timestamp before which an article is too old for automatic evaluation."""
     moment = now or datetime.now(timezone.utc)
     return (moment - timedelta(days=settings["prefilter"]["freshness_days"])).strftime(ISO_FORMAT)
 
@@ -53,7 +53,7 @@ class PrefilterStats:
 
 
 def apply_prefilter(connection: sqlite3.Connection, settings: dict, now: datetime | None = None) -> PrefilterStats:
-    """Applique les règles aux articles de la fenêtre de fraîcheur (les plus anciens ne sont pas touchés)."""
+    """Apply rules to articles within the freshness window (older articles are left untouched)."""
     rules = compile_rules(settings["prefilter"]["reject_title_patterns"])
     rows = connection.execute(
         "SELECT id, title, title_key, prefilter_status, prefilter_reason FROM articles"
@@ -64,7 +64,7 @@ def apply_prefilter(connection: sqlite3.Connection, settings: dict, now: datetim
     stats = PrefilterStats()
     for row in rows:
         rule = match_title(row["title_key"] or title_key(row["title"]), rules)
-        status, reason = ("rejected", f"titre contenant « {rule.label.lstrip('^')} »") if rule else ("passed", None)
+        status, reason = ("rejected", f'title contains "{rule.label.lstrip("^")}"') if rule else ("passed", None)
         stats.rejected += status == "rejected"
         stats.passed += status == "passed"
         if (row["prefilter_status"], row["prefilter_reason"]) != (status, reason):

@@ -4,92 +4,92 @@
 
 # DAILY
 
-Agrégateur RSS personnel fonctionnant entièrement en local : **FEED** (tous les articles), **DISCOVER** (articles pertinents) et **DAILY** (briefing matinal autonome en HTML). La sélection éditoriale utilise **Ollama** en local ; aucune donnée ne quitte votre machine.
+Personal RSS aggregator that runs entirely locally: **FEED** (all articles), **DISCOVER** (relevant articles), and **DAILY** (self-contained HTML morning briefing). Editorial selection runs locally via **Ollama**; no data leaves your machine.
 
-Documentation technique : [ARCHITECTURE.md](ARCHITECTURE.md)
+Technical documentation: [ARCHITECTURE.md](ARCHITECTURE.md)
 
-## Installation & démarrage rapide
+## Installation & quick start
 
-Prérequis :
+Prerequisites:
 - **Python 3.12**
-- **Node 22** (pour compiler l'interface)
-- **Ollama** (lancé en local) avec un modèle compatible sortie JSON structurée (`gemma4:e4b` par défaut — voir [Choix du modèle IA local](#choix-du-modèle-ia-local-ollama))
+- **Node 22** (to build the frontend)
+- **Ollama** (running locally) with a model that supports structured JSON output (`gemma4:e4b` by default — see [Choosing the local AI model](#choosing-the-local-ai-model-ollama))
 
 ```bash
 git clone https://github.com/EstebanEtc/daily.git
 cd daily
 
-python3.12 -m venv .venv          # une seule fois
-source .venv/bin/activate         # à chaque nouveau Terminal
+python3.12 -m venv .venv          # once
+source .venv/bin/activate         # in each new terminal
 pip install -r requirements-dev.txt
 
-python scripts/init_db.py         # crée / met à jour data/daily.db
-python scripts/check_env.py       # vérifie l'environnement et teste Ollama
-python scripts/build_frontend.py  # installe les dépendances frontend et compile frontend/dist
-python scripts/run.py             # lance le serveur et ouvre le navigateur
+python scripts/init_db.py         # creates / migrates data/daily.db
+python scripts/check_env.py       # checks the environment and tests Ollama
+python scripts/build_frontend.py  # installs frontend dependencies and builds frontend/dist
+python scripts/run.py             # starts the server and opens the browser
 ```
 
-Le navigateur s'ouvre sur **http://127.0.0.1:8000**. Au premier lancement, la base est créée et les sources initiales de `config/sources.toml` sont ajoutées ; cliquez sur **Recherche d'articles** pour collecter. Arrêt : `Ctrl+C`. Si le port 8000 est occupé : `python scripts/run.py --port 8010`.
+Your browser opens to **http://127.0.0.1:8000**. On first launch, the database is created and the initial sources from `config/sources.toml` are seeded; click **Fetch articles** to collect. Stop with `Ctrl+C`. If port 8000 is in use: `python scripts/run.py --port 8010`.
 
-L'application écoute uniquement sur `127.0.0.1`, refuse les requêtes inter-sites et les en-têtes `Host` inattendus. La documentation de l'API est accessible sur http://127.0.0.1:8000/docs.
+The app binds only to `127.0.0.1`, rejects cross-site requests, and rejects unexpected `Host` headers. API documentation is available at http://127.0.0.1:8000/docs.
 
-## Choix du modèle IA local (Ollama)
+## Choosing the local AI model (Ollama)
 
-DAILY fonctionne avec tout modèle Ollama prenant en charge la sortie JSON structurée (`format` = schéma JSON). Le modèle par défaut est **`gemma4:e4b`**, retenu à l'issue des essais sur ~60 articles en français et en anglais (MacBook Air M3, 16 Go de RAM) :
+DAILY works with any Ollama model supporting structured JSON output (`format` = JSON schema). The default model is **`gemma4:e4b`**, chosen after testing on ~60 articles in French and English (MacBook Air M3, 16 GB RAM):
 
-| Modèle | Vitesse indicative | Pertinence | Remarques |
+| Model | Approximate speed | Relevance | Notes |
 |---|---|---|---|
-| **`gemma4:e4b`** *(défaut)* | ~2 s / article | Comparable (AUC ≈ 82 % ; DAILY ≈ 72 %) | JSON toujours valide, bonne résistance aux injections de prompt ; meilleur compromis rapidité/fiabilité sur 16 Go de RAM |
-| `qwen2.5:7b` | ~6–8 s / article | Comparable (~83–88 %) | Plus lent sur CPU / GPU intégré |
-| `qwen3:8b` | ~6–8 s / article (`think=False`) | Comparable (~83–88 %) | Plus lent sur CPU / GPU intégré |
+| **`gemma4:e4b`** *(default)* | ~2 s / article | Comparable (AUC ≈ 82%; DAILY ≈ 72%) | Always valid JSON, strong prompt-injection resistance; best speed/reliability trade-off on 16 GB RAM |
+| `qwen2.5:7b` | ~6–8 s / article | Comparable (~83–88%) | Slower on CPU / integrated GPU |
+| `qwen3:8b` | ~6–8 s / article (`think=False`) | Comparable (~83–88%) | Slower on CPU / integrated GPU |
 
-*Note :* les décisions **DISCOVER** et **DAILY** sont calculées par l'application à partir des **scores numériques** renvoyés par le modèle (et des seuils configurés), jamais directement depuis ses booléens.
+*Note:* **DISCOVER** and **DAILY** decisions are computed by the application from the **numeric scores** returned by the model (and the configured thresholds), never directly from its booleans.
 
-Pour changer de modèle :
+To switch models:
 
 ```bash
 cp config/settings.local.toml.example config/settings.local.toml
-ollama pull qwen3:8b   # ou tout autre modèle Ollama
+ollama pull qwen3:8b   # or any other Ollama model
 ```
 
-Puis ajustez `model` dans `config/settings.local.toml` :
+Then set `model` in `config/settings.local.toml`:
 
 ```toml
 [ollama]
 model = "qwen3:8b"
 ```
 
-Pour comparer objectivement plusieurs modèles sur **vos propres flux**, voir la section [Benchmark de modèles](#benchmark-de-modèles).
+To objectively compare multiple models on **your own feeds**, see [Model benchmark](#model-benchmark).
 
-## Utilisation & raccourcis clavier
+## Usage & keyboard shortcuts
 
-- **FEED** (barre latérale) : tous les articles collectés, dossiers et sources avec compteurs de non lus. Recherche avancée (expressions exactes `"trou noir"`, exclusions `-podcast`), filtres « Non lus », « Favoris », période, catégorie, sélection IA et « Afficher les doublons ».
-- **DISCOVER** (`#/discover`) : articles retenus comme pertinents, filtrables par thème (avec compteurs), jour de sélection, source, période et recherche.
-- **DAILY** (`#/daily`) : briefing matinal figé en 4 rubriques (*World*, *Physics & Mathematics*, *Scientific Breakthroughs*, *Something Different*). Le bouton **Récap** génère le numéro du jour et un fichier HTML autonome (sans JavaScript) dans `data/archive/`.
-- **Gérer les sources** : ajouter un flux en collant son URL ou celle du site (autodécouverte du flux), renommer, changer de dossier, désactiver ou archiver (archiver ne supprime jamais d'article).
-- **Réglages** (`#/settings`) : thème clair / sombre, profil éditorial (`config/profile.md`), seuils DISCOVER/DAILY, plafonds par rubrique et dossier d'export iCloud.
+- **FEED** (sidebar): all fetched articles, folders, and sources with unread counts. Advanced search (exact phrases `"black hole"`, exclusions `-podcast`), "Unread", "Favorites", period, category, AI selection, and "Show duplicates" filters.
+- **DISCOVER** (`#/discover`): articles selected as relevant, filterable by topic (with counts), selection date, source, period, and search.
+- **DAILY** (`#/daily`): frozen morning briefing in 4 sections (*World*, *Physics & Mathematics*, *Scientific Breakthroughs*, *Something Different*). The **Recap** button generates today's issue and a self-contained HTML file (no JavaScript) in `data/archive/`.
+- **Manage sources**: add a feed by pasting its URL or the website URL (automatic feed discovery), rename, move between folders, disable, or archive (archiving never deletes articles).
+- **Settings** (`#/settings`): light / dark theme, editorial profile (`config/profile.md`), DISCOVER/DAILY thresholds, section caps, and iCloud export folder.
 
-Un article est marqué **lu lorsque vous l'ouvrez** (bouton « Ouvrir l'article » ou touche `o`) ou manuellement : le sélectionner dans la liste ne le consomme pas.
+An article is marked **read when you open it** ("Open article" button or `o` key) or manually: selecting it in the list does not mark it read.
 
-| Touche | Action |
+| Key | Action |
 |---|---|
-| `j` / `k` | article suivant / précédent (`j` en bas de liste charge la suite) |
-| `m` | marquer lu / non lu |
-| `s` | ajouter / retirer des favoris |
-| `o` | ouvrir l'article original dans un nouvel onglet (et le marquer lu) |
-| `/` | placer le curseur dans la recherche |
+| `j` / `k` | next / previous article (`j` at the bottom loads more) |
+| `m` | mark as read / unread |
+| `s` | add to / remove from favorites |
+| `o` | open the original article in a new tab (and mark as read) |
+| `/` | focus the search box |
 
-## Collecte RSS & inspection SQLite
+## RSS collection & SQLite inspection
 
 ```bash
-python scripts/check_feeds.py                                     # teste les flux de config/sources.toml sans écrire en base
-python scripts/check_feeds.py --url https://exemple.org/feed.xml  # teste un flux de votre choix
-python scripts/collect.py                                         # collecte les sources actives
+python scripts/check_feeds.py                                    # tests feeds in config/sources.toml without writing to the DB
+python scripts/check_feeds.py --url https://example.org/feed.xml # tests a feed URL of your choice
+python scripts/collect.py                                        # fetches active sources
 ```
 
-`collect.py` est idempotent : un article déjà connu n'est jamais dupliqué et un flux inchangé (ETag / Last-Modified) n'est pas retéléchargé.
+`collect.py` is idempotent: a known article is never duplicated and an unchanged feed (ETag / Last-Modified) is not downloaded again.
 
-Inspecter la base (`sqlite3` est préinstallé sur macOS) :
+Inspect the database (`sqlite3` is preinstalled on macOS):
 
 ```bash
 sqlite3 data/daily.db "SELECT s.name, COUNT(*) FROM article_sources a JOIN sources s ON s.id = a.source_id GROUP BY s.name;"
@@ -99,94 +99,94 @@ sqlite3 data/daily.db "SELECT * FROM fetch_logs ORDER BY id DESC LIMIT 10;"
 sqlite3 data/daily.db "SELECT cluster_id, published_at, title FROM articles WHERE cluster_id IS NOT NULL ORDER BY cluster_id, published_at;"
 ```
 
-## DISCOVER : évaluation IA & calibration
+## DISCOVER: AI evaluation & calibration
 
-Si `zsh` répond `command not found: #` en collant une commande suivie d'un commentaire, lancez une fois `setopt interactive_comments`.
+If `zsh` replies `command not found: #` when pasting a command with a trailing comment, run `setopt interactive_comments` once.
 
 ```bash
-python scripts/evaluate.py --dry-run   # prévisualise les articles à évaluer sans appeler Ollama
-python scripts/evaluate.py             # évalue les articles récents (incrémental et interruptible)
+python scripts/evaluate.py --dry-run   # previews articles to evaluate without calling Ollama
+python scripts/evaluate.py             # evaluates recent articles (incremental and interruptible)
 ```
 
-Les quiz, podcasts, newsletters, etc. sont écartés avant le modèle (liste dans `config/settings.toml`, section `[prefilter]`) et restent visibles dans FEED.
+Quizzes, podcasts, newsletters, and similar noise are filtered out before the model (list in `config/settings.toml`, `[prefilter]` section) and remain visible in FEED.
 
-Dans le lecteur, le panneau **« Pourquoi cet article ? »** affiche la décision effective, les scores et la justification IA, et permet de forcer *Pertinent*, *Important (DAILY)*, le thème, de revenir à l'IA ou de relancer une réévaluation.
+In the reader, the **"Why this article?"** panel displays the effective decision, scores, and AI rationale, and lets you override *Relevant*, *Important (DAILY)*, or topic, reset to the AI decision, or trigger a re-evaluation.
 
-Pour calibrer vos seuils à partir d'articles étiquetés manuellement :
+To calibrate your thresholds from manually labeled articles:
 
 ```bash
 python scripts/label_articles.py --batch 2
 python scripts/calibrate.py --evaluate-labelled
 ```
 
-Copiez les valeurs proposées dans `config/settings.local.toml` (section `[selection]`) : elles s'appliquent aux évaluations existantes au prochain démarrage, sans rappeler le modèle.
+Copy the suggested values into `config/settings.local.toml` (`[selection]` section): they apply to existing evaluations on the next startup, without re-calling the model.
 
-## DAILY : briefing matinal, export iCloud & automatisation
-
-```bash
-python scripts/generate_daily.py --dry-run  # prévisualise le numéro sans écrire
-python scripts/generate_daily.py            # génère le numéro et l'archive HTML dans data/archive/
-```
-
-### Export iCloud (lecture hors ligne sur iPhone)
-
-Configurez `[export] icloud_dir` dans `config/settings.local.toml` (ou depuis **Réglages**). Chaque génération de **Récap** copie automatiquement le numéro du jour et `index.html` vers ce dossier :
+## DAILY: morning briefing, iCloud export & automation
 
 ```bash
-python scripts/export_daily.py --check   # vérifie le chemin iCloud configuré
-python scripts/export_daily.py           # synchronise tous les numéros + index.html
+python scripts/generate_daily.py --dry-run  # previews the issue without writing
+python scripts/generate_daily.py            # generates the issue and HTML archive in data/archive/
 ```
 
-Sur iPhone : ouvrez **Fichiers** → *iCloud Drive* → *DAILY*, téléchargez `index.html` (ou le numéro du jour) pour lecture hors ligne.
+### iCloud export (offline reading on iPhone)
 
-### Automatisation quotidienne macOS (`launchd`)
+Configure `[export] icloud_dir` in `config/settings.local.toml` (or from **Settings**). Each **Recap** generation automatically copies today's issue and `index.html` into that folder:
 
 ```bash
-python scripts/daily_job.py                                       # exécution manuelle complète (collecte + IA + Récap + iCloud)
-python scripts/install_launchd.py --install --hour 6 --minute 30  # exécution chaque matin à 06h30
+python scripts/export_daily.py --check   # verifies the configured iCloud path
+python scripts/export_daily.py           # syncs all issues + index.html
 ```
 
-*Note veille macOS :* `launchd` ne réveille pas un Mac en veille (le job s'exécute alors au réveil). Pour réveiller un Mac branché avant le job : `sudo pmset repeat wakeorpoweron MTWRFSU 06:28:00`.
+On iPhone: open **Files** → *iCloud Drive* → *DAILY*, then download `index.html` (or today's issue) for offline reading.
 
-## Benchmark de modèles
+### Daily macOS automation (`launchd`)
 
-Tous les fichiers du benchmark sont écrits dans `data/benchmark/` (ignoré par git) ; rien n'est modifié dans la base principale.
+```bash
+python scripts/daily_job.py                                       # full manual run (collect + AI + Recap + iCloud)
+python scripts/install_launchd.py --install --hour 6 --minute 30  # runs every morning at 06:30
+```
 
-1. **Étiqueter ~60 articles** (`n` = pas pour moi, `r` = pertinent / DISCOVER, `d` = important / DAILY) :
+*macOS sleep note:* `launchd` does not wake a sleeping Mac (the job runs on wake instead). To wake a plugged-in Mac before the job: `sudo pmset repeat wakeorpoweron MTWRFSU 06:28:00`.
+
+## Model benchmark
+
+All benchmark files are written under `data/benchmark/` (gitignored); nothing in the main database is modified.
+
+1. **Label ~60 articles** (`n` = not for me, `r` = relevant / DISCOVER, `d` = important / DAILY):
    ```bash
    python scripts/label_articles.py
    ```
-2. **Évaluer un ou plusieurs modèles** (sur secteur de préférence) :
+2. **Evaluate one or more models** (preferably on AC power):
    ```bash
    python scripts/benchmark_ollama.py --model gemma4:e4b
    python scripts/benchmark_ollama.py --model qwen3:8b
-   python scripts/benchmark_ollama.py --model qwen3:8b --scale 3   # échelle 0–3 au lieu de 0–10
+   python scripts/benchmark_ollama.py --model qwen3:8b --scale 3   # 0–3 scale instead of 0–10
    ```
-3. **Réviser vos « d » si besoin** (recalcul sans rappeler les modèles) :
+3. **Review your "d" labels if needed** (rescoring without calling the models again):
    ```bash
    python scripts/label_articles.py --review d
    python scripts/benchmark_ollama.py --rescore
    ```
-4. **Comparer les résultats** (notamment l'**AUC**, indépendante du seuil) :
+4. **Compare results** (especially **AUC**, which is threshold-independent):
    ```bash
    python scripts/benchmark_ollama.py --compare
    ```
 
-## Réglages personnels
+## Personal settings
 
-Copiez [config/settings.local.toml.example](config/settings.local.toml.example) vers `config/settings.local.toml` (ignoré par git) pour surcharger les valeurs de `config/settings.toml` sans risquer de commiter vos préférences locales (modèle Ollama, seuils, plafonds, chemin iCloud).
+Copy [config/settings.local.toml.example](config/settings.local.toml.example) to `config/settings.local.toml` (gitignored) to override values from `config/settings.toml` without risking committing your local preferences (Ollama model, thresholds, caps, iCloud path).
 
-## Développement & tests
+## Development & testing
 
 ```bash
-pytest                           # 362 tests backend (aucun accès réseau ni Ollama requis)
-cd frontend && npm test          # 97 tests frontend (sans serveur ni navigateur)
-cd frontend && npm run dev       # serveur Vite avec rechargement à chaud : http://localhost:5173
-python scripts/build_frontend.py # compile frontend/dist après une modification de frontend/src
+pytest                           # 362 backend tests (no network or Ollama required)
+cd frontend && npm test          # 97 frontend tests (no server or browser required)
+cd frontend && npm run dev       # Vite dev server with hot reload: http://localhost:5173
+python scripts/build_frontend.py # builds frontend/dist after editing frontend/src
 ```
 
-Contrôle bout-en-bout optionnel (vrai navigateur, captures d'écran) : voir [e2e/README.md](e2e/README.md).
+Optional end-to-end check (real browser, screenshots): see [e2e/README.md](e2e/README.md).
 
-## Licence
+## License
 
-Ce projet est distribué sous licence [MIT](LICENSE).
+This project is distributed under the [MIT](LICENSE) license.

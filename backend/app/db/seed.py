@@ -1,4 +1,4 @@
-"""Synchronise la table ``categories`` avec config/categories.toml."""
+"""Sync the ``categories`` and ``sources`` tables with config files."""
 from __future__ import annotations
 
 import sqlite3
@@ -6,10 +6,10 @@ from typing import Any
 
 
 def sync_categories(connection: sqlite3.Connection, categories: list[dict[str, Any]]) -> None:
-    """Insère ou met à jour les catégories (la config fait foi).
+    """Insert or update categories (config is the source of truth).
 
-    Les catégories retirées du fichier ne sont pas supprimées : des articles
-    peuvent encore y faire référence.
+    Categories removed from the file are not deleted because existing articles
+    may still reference them.
     """
     connection.executemany(
         """
@@ -36,11 +36,11 @@ def sync_categories(connection: sqlite3.Connection, categories: list[dict[str, A
 def sync_sources(
     connection: sqlite3.Connection, folders: list[str], sources: list[dict[str, Any]]
 ) -> int:
-    """Amorce les dossiers et les sources depuis config/sources.toml.
+    """Seed folders and sources from config/sources.toml.
 
-    N'insère que ce qui manque (clé : ``feed_url``) : une source existante n'est jamais
-    modifiée ni réactivée, car l'utilisateur peut l'avoir désactivée ou archivée depuis
-    l'interface. Retourne le nombre de sources ajoutées.
+    Only inserts missing entries (keyed by ``feed_url``): an existing source is never
+    modified or re-enabled, since the user may have disabled or archived it from the UI.
+    Returns the number of added sources.
     """
     for position, name in enumerate(folders):
         connection.execute(
@@ -53,7 +53,7 @@ def sync_sources(
             row = connection.execute(
                 "SELECT id FROM folders WHERE name = ?", (source["folder"],)
             ).fetchone()
-            if row is None:  # dossier non listé dans `folders` : on le crée à la fin
+            if row is None:  # folder not listed in `folders`: create it at the end
                 cursor = connection.execute(
                     "INSERT INTO folders (name, position) VALUES (?, ?)",
                     (source["folder"], len(folders)),

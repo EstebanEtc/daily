@@ -27,9 +27,9 @@ import { isSafeUrl, plural } from "./lib/format";
 import { discoverKey, feedKey, type Route } from "./lib/route";
 
 interface AppProps {
-  /** Intervalle de suivi d'une collecte, en ms (réduit dans les tests). */
+  /** Collection polling interval, in ms (reduced in tests). */
   pollIntervalMs?: number;
-  /** Délai avant d'appliquer la saisie de recherche, en ms (réduit dans les tests). */
+  /** Delay before applying search input, in ms (reduced in tests). */
   searchDebounceMs?: number;
 }
 
@@ -62,16 +62,16 @@ export default function App({ pollIntervalMs = 1000, searchDebounceMs = 300 }: A
     pollIntervalMs,
   );
 
-  // Recherche : la saisie est appliquée à l'adresse après un court délai.
+  // Search: input is applied to the hash URL after a short delay.
   const [searchText, setSearchText] = useState(route.q);
   const debouncedSearch = useDebounced(searchText, searchDebounceMs);
   useEffect(() => {
-    // Ne dépend volontairement que de la saisie retardée : une navigation externe ne doit pas la réappliquer.
+    // Intentionally depends only on the debounced input: external navigation must not reapply it.
     if (debouncedSearch.trim() !== route.q.trim()) navigate((current) => ({ ...current, q: debouncedSearch.trim() }), { replace: true });
   }, [debouncedSearch]);
   useEffect(() => setSearchText(route.q), [route.q]);
 
-  // Changer d'espace ou de filtre referme l'article sélectionné.
+  // Changing view or filter closes the selected article.
   const activeKey = route.page === "discover" ? `discover:${discoverKey(route)}` : `feed:${feedKey(route)}`;
   useEffect(() => setSelectedId(null), [activeKey, route.page]);
 
@@ -111,11 +111,11 @@ export default function App({ pollIntervalMs = 1000, searchDebounceMs = 300 }: A
     [activeList.patchItem, refreshCounts, push],
   );
 
-  /** Ouvre l'article d'origine dans un nouvel onglet : c'est ce geste qui le marque comme lu. */
+  /** Opens the original article in a new tab: this action marks it as read. */
   const openArticle = useCallback(
     (article: ArticleOut) => {
       if (!isSafeUrl(article.url)) {
-        push("L'adresse de cet article n'est pas valide.", "error");
+        push("This article's URL is not valid.", "error");
         return;
       }
       window.open(article.url, "_blank", "noopener,noreferrer");
@@ -143,21 +143,21 @@ export default function App({ pollIntervalMs = 1000, searchDebounceMs = 300 }: A
 
   const scope: { request: MarkReadRequest; description: string } = (() => {
     if (route.sourceId !== undefined) {
-      const name = sidebar.sources.find((source) => source.id === route.sourceId)?.name ?? "cette source";
-      return { request: { source_id: route.sourceId }, description: `de « ${name} »` };
+      const name = sidebar.sources.find((source) => source.id === route.sourceId)?.name ?? "this source";
+      return { request: { source_id: route.sourceId }, description: `from "${name}"` };
     }
     if (route.folderId !== undefined) {
-      const name = sidebar.folders.find((folder) => folder.id === route.folderId)?.name ?? "ce dossier";
-      return { request: { folder_id: route.folderId }, description: `du dossier « ${name} »` };
+      const name = sidebar.folders.find((folder) => folder.id === route.folderId)?.name ?? "this folder";
+      return { request: { folder_id: route.folderId }, description: `in folder "${name}"` };
     }
-    return { request: { all: true }, description: "de TOUTES les sources" };
+    return { request: { all: true }, description: "from ALL sources" };
   })();
 
   const markAllRead = useCallback(async () => {
-    if (!window.confirm(`Marquer comme lus tous les articles ${scope.description} ?`)) return;
+    if (!window.confirm(`Mark all articles ${scope.description} as read?`)) return;
     try {
       const result = await api.markRead(scope.request);
-      push(`${plural(result.updated, "article marqué comme lu", "articles marqués comme lus")}.`);
+      push(`${plural(result.updated, "article marked as read", "articles marked as read")}.`);
       setVersion((current) => current + 1);
       void refreshSidebar();
     } catch (error) {
@@ -170,7 +170,7 @@ export default function App({ pollIntervalMs = 1000, searchDebounceMs = 300 }: A
   const startEvaluateOnly = useCallback(() => void collect.startEvaluate(), [collect.startEvaluate]);
   const cancelRun = useCallback(() => void collect.cancel(), [collect.cancel]);
 
-  // ------------------------------------------------------------ raccourcis clavier
+  // ------------------------------------------------------------ keyboard shortcuts
 
   const index = activeList.items.findIndex((item) => item.id === selectedId);
   const select = (position: number) => {
@@ -189,32 +189,32 @@ export default function App({ pollIntervalMs = 1000, searchDebounceMs = 300 }: A
     route.page === "feed" || route.page === "discover",
   );
 
-  // ------------------------------------------------------------ affichage
+  // ------------------------------------------------------------ rendering
 
   const title =
     route.sourceId !== undefined
       ? (sidebar.sources.find((source) => source.id === route.sourceId)?.name ?? "Source")
       : route.folderId !== undefined
-        ? (sidebar.folders.find((folder) => folder.id === route.folderId)?.name ?? "Dossier")
+        ? (sidebar.folders.find((folder) => folder.id === route.folderId)?.name ?? "Folder")
         : route.favorites
-          ? "Favoris"
-          : "Tous les articles";
+          ? "Favorites"
+          : "All articles";
 
   const feedFiltered = Boolean(
     route.unread || route.favorites || route.period || route.category || route.status || route.q.trim() !== "",
   );
   const feedEmptyMessage = feedFiltered
-    ? "Aucun article ne correspond à ces filtres."
+    ? "No articles match these filters."
     : sidebar.sources.length === 0
-      ? "Aucune source pour l'instant. Ouvrez « Gérer les sources » pour en ajouter une."
-      : "Aucun article pour l'instant. Cliquez sur « Recherche d'articles » pour collecter vos sources.";
+      ? 'No sources yet. Open "Manage sources" to add one.'
+      : 'No articles yet. Click "Fetch articles" to collect from your sources.';
 
   const discoverFiltered = Boolean(
     route.unread || route.favorites || route.period || route.category || route.selectedOn || route.sourceId || route.q.trim() !== "",
   );
   const discoverEmptyMessage = discoverFiltered
-    ? "Aucun article pertinent ne correspond à ces filtres."
-    : "Aucun article pertinent pour l'instant. Cliquez sur « Recherche d'articles » ou « Évaluer » pour analyser vos articles récents.";
+    ? "No relevant articles match these filters."
+    : 'No relevant articles yet. Click "Fetch articles" or "Evaluate" to analyze your recent articles.';
 
   const setDailyRead = useCallback(
     async (item: DailyIssueItemOut, isRead: boolean) => {
@@ -248,7 +248,7 @@ export default function App({ pollIntervalMs = 1000, searchDebounceMs = 300 }: A
   const openDailyArticle = useCallback(
     (item: DailyIssueItemOut) => {
       if (!isSafeUrl(item.url)) {
-        push("L'adresse de cet article n'est pas valide.", "error");
+        push("This article's URL is not valid.", "error");
         return;
       }
       window.open(item.url, "_blank", "noopener,noreferrer");
@@ -282,7 +282,7 @@ export default function App({ pollIntervalMs = 1000, searchDebounceMs = 300 }: A
   const patchRoute = useCallback((patch: Partial<Route>) => navigate((current) => ({ ...current, ...patch })), [navigate]);
 
   const readerPane = (
-    <section className="reader-pane" aria-label="Lecture">
+    <section className="reader-pane" aria-label="Reader">
       <ArticleReader
         article={selected}
         detail={detail}
@@ -303,7 +303,7 @@ export default function App({ pollIntervalMs = 1000, searchDebounceMs = 300 }: A
   return (
     <div className="app" data-reader={selected !== null}>
       <header className="topbar">
-        <button type="button" className="menu" aria-label="Ouvrir le menu" aria-expanded={drawerOpen} onClick={() => setDrawerOpen(!drawerOpen)}>
+        <button type="button" className="menu" aria-label="Open menu" aria-expanded={drawerOpen} onClick={() => setDrawerOpen(!drawerOpen)}>
           ☰
         </button>
         <span className="brand">
@@ -331,7 +331,7 @@ export default function App({ pollIntervalMs = 1000, searchDebounceMs = 300 }: A
         {sidebar.error && (
           <div className="banner" role="alert">
             <span>{sidebar.error}</span>
-            <button type="button" onClick={() => void refreshSidebar()}>Réessayer</button>
+            <button type="button" onClick={() => void refreshSidebar()}>Retry</button>
           </div>
         )}
 
@@ -365,7 +365,7 @@ export default function App({ pollIntervalMs = 1000, searchDebounceMs = 300 }: A
 
         {route.page === "discover" && (
           <div className="feed">
-            <section className="list-pane" aria-label="Articles pertinents">
+            <section className="list-pane" aria-label="Relevant articles">
               <h1 className="pane-title">DISCOVER</h1>
               <DiscoverFilterBar
                 route={route}
@@ -397,14 +397,14 @@ export default function App({ pollIntervalMs = 1000, searchDebounceMs = 300 }: A
 
         {route.page === "feed" && (
           <div className="feed">
-            <section className="list-pane" aria-label="Liste des articles">
+            <section className="list-pane" aria-label="Article list">
               <h1 className="pane-title">{title}</h1>
               <FilterBar
                 route={route}
                 categories={sidebar.categories}
                 searchText={searchText}
                 searchRef={searchRef}
-                markAllLabel="Tout marquer comme lu"
+                markAllLabel="Mark all as read"
                 onSearchText={setSearchText}
                 onChange={patchRoute}
                 onMarkAllRead={() => void markAllRead()}

@@ -1,1 +1,1 @@
-"""Orchestration : préfiltre, déduplication, exécution des runs. Phases 2-5."""
+"""Orchestration: prefilter, deduplication, and pipeline runs. Phases 2-5."""

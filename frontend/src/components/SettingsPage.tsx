@@ -36,7 +36,7 @@ export function SettingsPage({ theme, onToggleTheme, notify, onSaved }: Settings
     try {
       const updated = await api.saveSettings(form);
       setForm(updated);
-      notify("Réglages et profil éditorial enregistrés.");
+      notify("Settings and editorial profile saved.");
       onSaved();
     } catch (err) {
       notify(errorMessage(err), "error");
@@ -47,39 +47,39 @@ export function SettingsPage({ theme, onToggleTheme, notify, onSaved }: Settings
 
   return (
     <div className="page">
-      <h1>Réglages et profil éditorial</h1>
+      <h1>Settings &amp; Editorial Profile</h1>
 
-      <section className="panel theme-panel" aria-label="Apparence">
+      <section className="panel theme-panel" aria-label="Appearance">
         <div>
-          <h2>Apparence</h2>
+          <h2>Appearance</h2>
           <p className="meta">
-            Thème actuel : {theme === "dark" ? "Mode obscur (pétrole & crème)" : "Mode clair (crème & pétrole)"}.
+            Current theme: {theme === "dark" ? "Dark mode (petrol & cream)" : "Light mode (cream & petrol)"}.
           </p>
         </div>
         <button type="button" onClick={onToggleTheme}>
-          {theme === "dark" ? "Passer en mode clair" : "Passer en mode obscur"}
+          {theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
         </button>
       </section>
 
       {error && (
         <div className="panel" role="alert">
           <p className="error">{error}</p>
-          <button type="button" onClick={() => void load()}>Réessayer</button>
+          <button type="button" onClick={() => void load()}>Retry</button>
         </div>
       )}
 
-      {!form && !error && <p className="muted" role="status">Chargement…</p>}
+      {!form && !error && <p className="muted" role="status">Loading…</p>}
 
       {form && (
         <form onSubmit={(e) => void submit(e)}>
           <section className="panel">
-            <h2>Profil éditorial (config/profile.md)</h2>
+            <h2>Editorial profile (config/profile.md)</h2>
             <p className="meta">
-              Modifie vos centres d'intérêt injectés dans le prompt d'Ollama. Toute modification déclenche la réévaluation
-              des articles récents au prochain passage.
+              Edit the interests injected into the Ollama prompt. Any change triggers re-evaluation
+              of recent articles on the next run.
             </p>
             <textarea
-              aria-label="Profil éditorial"
+              aria-label="Editorial profile"
               className="profile-editor"
               rows={12}
               value={form.profile}
@@ -88,29 +88,29 @@ export function SettingsPage({ theme, onToggleTheme, notify, onSaved }: Settings
           </section>
 
           <section className="panel">
-            <h2>Seuils de sélection (0 à 10)</h2>
-            <p className="meta">Appliqués immédiatement aux évaluations existantes, sans rappeler le modèle.</p>
+            <h2>Selection thresholds (0 to 10)</h2>
+            <p className="meta">Applied immediately to existing evaluations, without calling the model again.</p>
             <div className="add-fields">
               <label>
-                Seuil DISCOVER (pertinence)
+                DISCOVER threshold (relevance)
                 <input
                   type="number"
                   min={0}
                   max={10}
                   className="short"
-                  aria-label="Seuil DISCOVER"
+                  aria-label="DISCOVER threshold"
                   value={form.relevance_min_for_discover}
                   onChange={(e) => setForm({ ...form, relevance_min_for_discover: Number(e.target.value) })}
                 />
               </label>
               <label>
-                Seuil DAILY (importance)
+                DAILY threshold (importance)
                 <input
                   type="number"
                   min={0}
                   max={10}
                   className="short"
-                  aria-label="Seuil DAILY"
+                  aria-label="DAILY threshold"
                   value={form.importance_min_for_daily}
                   onChange={(e) => setForm({ ...form, importance_min_for_daily: Number(e.target.value) })}
                 />
@@ -119,8 +119,8 @@ export function SettingsPage({ theme, onToggleTheme, notify, onSaved }: Settings
           </section>
 
           <section className="panel">
-            <h2>Plafonds DAILY par rubrique</h2>
-            <p className="meta">Plafonds souples (aucun minimum imposé).</p>
+            <h2>Section caps</h2>
+            <p className="meta">Soft caps (no minimum enforced).</p>
             <div className="add-fields">
               <label>
                 World
@@ -129,7 +129,7 @@ export function SettingsPage({ theme, onToggleTheme, notify, onSaved }: Settings
                   min={0}
                   max={50}
                   className="short"
-                  aria-label="Plafond World"
+                  aria-label="World cap"
                   value={form.max_world}
                   onChange={(e) => setForm({ ...form, max_world: Number(e.target.value) })}
                 />
@@ -141,7 +141,7 @@ export function SettingsPage({ theme, onToggleTheme, notify, onSaved }: Settings
                   min={0}
                   max={50}
                   className="short"
-                  aria-label="Plafond Physics & Mathematics"
+                  aria-label="Physics & Mathematics cap"
                   value={form.max_physics_mathematics}
                   onChange={(e) => setForm({ ...form, max_physics_mathematics: Number(e.target.value) })}
                 />
@@ -153,7 +153,7 @@ export function SettingsPage({ theme, onToggleTheme, notify, onSaved }: Settings
                   min={0}
                   max={50}
                   className="short"
-                  aria-label="Plafond Scientific Breakthroughs"
+                  aria-label="Scientific Breakthroughs cap"
                   value={form.max_scientific_breakthroughs}
                   onChange={(e) => setForm({ ...form, max_scientific_breakthroughs: Number(e.target.value) })}
                 />
@@ -165,7 +165,7 @@ export function SettingsPage({ theme, onToggleTheme, notify, onSaved }: Settings
                   min={0}
                   max={50}
                   className="short"
-                  aria-label="Plafond Something Different"
+                  aria-label="Something Different cap"
                   value={form.max_something_different}
                   onChange={(e) => setForm({ ...form, max_something_different: Number(e.target.value) })}
                 />
@@ -174,12 +174,12 @@ export function SettingsPage({ theme, onToggleTheme, notify, onSaved }: Settings
           </section>
 
           <section className="panel">
-            <h2>Export iCloud Drive</h2>
+            <h2>iCloud export</h2>
             <label className="icloud-field">
-              <span>Dossier cible (vide = désactivé)</span>
+              <span>Target folder (empty = disabled)</span>
               <input
                 type="text"
-                aria-label="Dossier iCloud"
+                aria-label="iCloud folder"
                 value={form.icloud_dir}
                 onChange={(e) => setForm({ ...form, icloud_dir: e.target.value })}
               />
@@ -187,7 +187,7 @@ export function SettingsPage({ theme, onToggleTheme, notify, onSaved }: Settings
           </section>
 
           <button type="submit" className="primary" disabled={saving}>
-            {saving ? "Enregistrement…" : "Enregistrer"}
+            {saving ? "Saving…" : "Save settings"}
           </button>
         </form>
       )}

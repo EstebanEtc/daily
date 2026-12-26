@@ -1,14 +1,14 @@
-# Banc d'essai de bout en bout (optionnel)
+# End-to-End Test Harness (Optional)
 
-Vérifie l'application **telle qu'elle tourne vraiment** : un faux site de presse (3 flux RSS), l'application réelle,
-le vrai client TypeScript (test d'intégration) et l'interface pilotée dans un vrai Chromium (bureau clair/sombre, mobile),
-avec captures d'écran et détection des erreurs de console (dont les violations de la politique de sécurité).
+Verifies the application **as it actually runs**: a fake news site (3 RSS feeds), the real backend application,
+the real TypeScript client (integration test), and the frontend driven in a real Chromium browser (desktop light/dark, mobile),
+with screenshots and console error detection (including Content Security Policy violations).
 
 ```bash
-pip install playwright && playwright install chromium    # une fois
-cd frontend && npm ci && cd ..                            # une fois
+pip install playwright && playwright install chromium    # once
+cd frontend && npm ci && cd ..                            # once
 python e2e/run_e2e.py
 ```
 
-Les captures sont écrites dans `data/e2e/`. Ce banc d'essai n'utilise que des bases et des flux jetables.
-Il n'est pas lancé par `pytest` : à rejouer avant de livrer une évolution de l'interface.
+Screenshots are written to `data/e2e/`. This harness only uses disposable databases and feeds.
+It is not run by `pytest`: rerun it before shipping frontend changes.

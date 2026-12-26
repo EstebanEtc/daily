@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Vérifie l'environnement de développement de DAILY (phase 1).
+"""Check the DAILY development environment (phase 1).
 
-Contrôles : Python, Node/npm, git, RAM, espace disque, emplacement du projet
-(hors iCloud), serveur Ollama, modèle installé, et un aller-retour réel avec
-sortie JSON structurée (la mécanique que DISCOVER utilisera en phase 4).
+Checks: Python, Node/npm, git, RAM, disk space, project location
+(outside iCloud), Ollama server, installed model, and a real round trip with
+structured JSON output (the mechanism DISCOVER uses in phase 4).
 
-N'utilise que la bibliothèque standard : peut être lancé avant toute installation.
+Uses only the standard library (plus app.core.config): can be run before setup.
 
-Usage :
+Usage:
     python scripts/check_env.py
 """
 from __future__ import annotations
@@ -40,7 +40,7 @@ def report(symbol: str, message: str) -> None:
 
 
 def run(command: list[str]) -> str | None:
-    """Exécute une commande et retourne sa sortie, ou None si introuvable/en échec."""
+    """Run a command and return its stdout, or None if missing/failed."""
     try:
         result = subprocess.run(command, capture_output=True, text=True, timeout=15)
     except (FileNotFoundError, subprocess.TimeoutExpired):
@@ -54,48 +54,48 @@ def check_python() -> None:
     if (version.major, version.minor) >= (3, 12):
         report(OK, label)
     else:
-        report(FAIL, f"{label} : Python 3.12 ou plus requis (lancez-le via l'environnement virtuel)")
+        report(FAIL, f"{label}: Python 3.12 or higher required (run via the virtual environment)")
 
 
 def check_node() -> None:
     node = run(["node", "-v"])
     npm = run(["npm", "-v"])
     if not node:
-        report(FAIL, "Node introuvable (brew install node@22)")
+        report(FAIL, "Node not found (brew install node@22)")
         return
     match = re.match(r"v(\d+)\.(\d+)", node)
     major, minor = (int(match.group(1)), int(match.group(2))) if match else (0, 0)
     if (major, minor) >= (20, 19):
         report(OK, f"Node {node}, npm {npm or '?'}")
     else:
-        report(FAIL, f"Node {node} : version 20.19 ou plus requise pour Vite")
+        report(FAIL, f"Node {node}: version 20.19 or higher required for Vite")
 
 
 def check_git() -> None:
     version = run(["git", "--version"])
-    report(OK, version) if version else report(FAIL, "git introuvable")
+    report(OK, version) if version else report(FAIL, "git not found")
 
 
 def check_machine() -> None:
     if platform.system() == "Darwin":
         memory = run(["sysctl", "-n", "hw.memsize"])
         if memory:
-            report(OK, f"RAM : {int(memory) / 1024**3:.0f} Go ({platform.machine()})")
+            report(OK, f"RAM: {int(memory) / 1024**3:.0f} GB ({platform.machine()})")
     free_gb = shutil.disk_usage(PROJECT_ROOT).free / 1024**3
     if free_gb < 15:
-        report(WARN, f"Espace disque libre : {free_gb:.0f} Go (chaque modèle Ollama pèse ~5 Go)")
+        report(WARN, f"Free disk space: {free_gb:.0f} GB (each Ollama model is ~5 GB)")
     else:
-        report(OK, f"Espace disque libre : {free_gb:.0f} Go")
+        report(OK, f"Free disk space: {free_gb:.0f} GB")
 
 
 def check_project_location() -> None:
     path = str(PROJECT_ROOT)
     synced = ("/Documents/", "/Desktop/", "/Mobile Documents/")
     if any(marker in path + "/" for marker in synced):
-        report(WARN, f"Projet dans un dossier probablement synchronisé par iCloud : {path}")
-        report(WARN, "   Déplacez-le (ex. ~/Developer/daily) pour éviter de corrompre la base SQLite")
+        report(WARN, f"Project is inside a folder likely synced by iCloud: {path}")
+        report(WARN, "   Move it (e.g. ~/Developer/daily) to avoid corrupting the SQLite database")
     else:
-        report(OK, f"Emplacement du projet : {path}")
+        report(OK, f"Project location: {path}")
 
 
 def ollama_request(host: str, endpoint: str, payload: dict | None, timeout: int) -> dict:
@@ -117,13 +117,13 @@ def check_ollama(settings: dict) -> None:
     try:
         tags = ollama_request(host, "/api/tags", None, timeout=5)
     except (urllib.error.URLError, TimeoutError, ConnectionError):
-        report(FAIL, f"Ollama injoignable sur {host} (lancez l'application Ollama)")
+        report(FAIL, f"Ollama unreachable at {host} (start the Ollama app)")
         return
     installed = [item["name"] for item in tags.get("models", [])]
-    report(OK, f"Ollama joignable ; modèles installés : {', '.join(installed) or 'aucun'}")
+    report(OK, f"Ollama reachable; installed models: {', '.join(installed) or 'none'}")
 
     if model not in installed:
-        report(FAIL, f"Modèle {model} absent : ollama pull {model}")
+        report(FAIL, f"Model {model} not found: ollama pull {model}")
         return
 
     schema = {
@@ -140,7 +140,7 @@ def check_ollama(settings: dict) -> None:
         "messages": [
             {
                 "role": "user",
-                "content": 'Réponds en JSON : {"status": "ok", "number": 7}',
+                "content": 'Respond in JSON: {"status": "ok", "number": 7}',
             }
         ],
     }
@@ -150,17 +150,17 @@ def check_ollama(settings: dict) -> None:
         content = json.loads(answer["message"]["content"])
         elapsed = time.monotonic() - started
     except (urllib.error.URLError, TimeoutError, KeyError, json.JSONDecodeError) as error:
-        report(FAIL, f"Test JSON structuré avec {model} échoué : {error!r}")
+        report(FAIL, f"Structured JSON test with {model} failed: {error!r}")
         return
     if isinstance(content.get("status"), str) and isinstance(content.get("number"), int):
-        report(OK, f"JSON structuré valide avec {model} en {elapsed:.1f} s (chargement du modèle inclus)")
+        report(OK, f"Valid structured JSON with {model} in {elapsed:.1f} s (including model load)")
     else:
-        report(FAIL, f"Réponse hors schéma : {content!r}")
+        report(FAIL, f"Response outside schema: {content!r}")
 
 
 def main() -> int:
     settings = load_settings()
-    print("Vérification de l'environnement DAILY\n")
+    print("Checking DAILY environment\n")
     check_python()
     check_node()
     check_git()
@@ -169,9 +169,9 @@ def main() -> int:
     check_ollama(settings)
     print()
     if failures:
-        print(f"{failures} problème(s) à corriger.")
+        print(f"{failures} issue(s) to fix.")
         return 1
-    print("Environnement prêt.")
+    print("Environment ready.")
     return 0
 
 

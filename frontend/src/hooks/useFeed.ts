@@ -6,7 +6,7 @@ import { usePagedArticles, type PagedState } from "./usePagedArticles";
 
 export type FeedState = PagedState<ArticleOut>;
 
-/** Liste paginée des articles FEED pour une route. */
+/** Paginated FEED article list for a given route. */
 export function useFeed(route: Route, version: number, pageSize = 50) {
   const filter = feedKey(route);
   const query = useMemo(

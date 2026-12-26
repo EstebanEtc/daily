@@ -1,4 +1,4 @@
-"""Export des journaux DAILY vers un dossier iCloud Drive configurable."""
+"""Export DAILY issues to a configurable iCloud Drive folder."""
 from __future__ import annotations
 
 import os
@@ -20,13 +20,13 @@ class ExportOutcome:
 
 
 def configured_icloud_dir(settings: dict) -> Path | None:
-    """Retourne le dossier iCloud configuré, ou ``None`` si ``[export] icloud_dir`` est vide."""
+    """Return the configured iCloud folder, or ``None`` if ``[export] icloud_dir`` is empty."""
     raw = str(settings.get("export", {}).get("icloud_dir") or "").strip()
     return resolve_path(raw) if raw else None
 
 
 def _atomic_copy(src: Path, dst: Path) -> None:
-    """Copie ``src`` vers ``dst`` via un fichier temporaire dans le dossier cible (évite la synchro partielle)."""
+    """Copy ``src`` to ``dst`` via a temporary file in the target folder (avoids partial sync)."""
     dst.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(prefix=f".{dst.name}.", dir=dst.parent)
     tmp_path = Path(tmp_name)
@@ -47,20 +47,20 @@ def export_issue_to_icloud(
     *,
     archive_dir: Path | None = None,
 ) -> ExportOutcome:
-    """Copie le HTML d'un numéro et ``index.html`` vers ``icloud_dir``. Ne lève pas d'erreur E/S."""
+    """Copy an issue HTML file and ``index.html`` to ``icloud_dir``. Never raises I/O errors."""
     target_dir = configured_icloud_dir(settings)
     if target_dir is None:
         return ExportOutcome(configured=False, exported=False, exported_path=None, error=None)
 
     row = connection.execute("SELECT html_path FROM daily_issues WHERE id = ?", (issue_id,)).fetchone()
     if row is None or not row["html_path"]:
-        return ExportOutcome(configured=True, exported=False, exported_path=None, error="fichier HTML absent")
+        return ExportOutcome(configured=True, exported=False, exported_path=None, error="HTML file missing")
 
     filename = row["html_path"]
     src_dir = archive_dir or resolve_path(settings["paths"]["archive_dir"])
     src_file = src_dir / filename
     if not src_file.is_file():
-        return ExportOutcome(configured=True, exported=False, exported_path=None, error=f"fichier local introuvable : {filename}")
+        return ExportOutcome(configured=True, exported=False, exported_path=None, error=f"local file not found: {filename}")
 
     try:
         _atomic_copy(src_file, target_dir / filename)
@@ -81,10 +81,10 @@ def export_all_to_icloud(
     *,
     archive_dir: Path | None = None,
 ) -> tuple[int, str | None]:
-    """Synchronise tous les numéros archivés et ``index.html`` vers ``icloud_dir``."""
+    """Sync all archived issues and ``index.html`` to ``icloud_dir``."""
     target_dir = configured_icloud_dir(settings)
     if target_dir is None:
-        return 0, "dossier iCloud non configuré ([export] icloud_dir vide)"
+        return 0, "iCloud folder not configured ([export] icloud_dir is empty)"
 
     src_dir = archive_dir or resolve_path(settings["paths"]["archive_dir"])
     rows = connection.execute(

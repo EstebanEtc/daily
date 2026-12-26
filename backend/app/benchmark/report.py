@@ -1,4 +1,4 @@
-"""Synthèse chiffrée et rapport lisible d'un passage de benchmark."""
+"""Numeric summary and human-readable report for a benchmark run."""
 from __future__ import annotations
 
 import hashlib
@@ -12,15 +12,15 @@ MAX_LISTED = 15
 
 
 def labels_fingerprint(labels: dict[int, str]) -> str:
-    """Empreinte courte des étiquettes : change dès qu'une étiquette change (détecte les résultats périmés)."""
+    """Short hash of the labels: changes whenever any label changes (detects stale results)."""
     return hashlib.sha1(json.dumps(sorted(labels.items())).encode()).hexdigest()[:8]
 
 
 def default_thresholds(scale_max: int, selection_settings: dict) -> tuple[int, int]:
-    """Seuils (pertinence, importance) à tester par défaut pour l'échelle donnée."""
+    """Default (relevance, importance) thresholds to test for the given scale."""
     if scale_max == 10:
         return selection_settings["relevance_min_for_discover"], selection_settings["importance_min_for_daily"]
-    return 2, 3  # échelle 0-3 : « intéressant » et « essentiel »
+    return 2, 3  # 0-3 scale: "interesting" and "essential"
 
 
 def _confusion_dict(result: Confusion, threshold: int | None = None) -> dict:
@@ -98,11 +98,11 @@ def build_summary(
 
 
 def _pct(value: float | None) -> str:
-    return "n/a" if value is None else f"{value * 100:.0f} %"
+    return "n/a" if value is None else f"{value * 100:.0f}%"
 
 
 def _row(label: str, data: dict) -> str:
-    suffix = f" (seuil {data['threshold']})" if "threshold" in data else ""
+    suffix = f" (threshold {data['threshold']})" if "threshold" in data else ""
     return (
         f"| {label}{suffix} | {_pct(data['precision'])} | {_pct(data['recall'])} | {_pct(data['f1'])} "
         f"| {data['tp']} / {data['fp']} / {data['fn']} / {data['tn']} |"
@@ -111,10 +111,10 @@ def _row(label: str, data: dict) -> str:
 
 def _listing(title: str, items: list[str]) -> list[str]:
     if not items:
-        return [f"### {title}", "", "Aucun.", ""]
+        return [f"### {title}", "", "None.", ""]
     lines = [f"### {title} ({len(items)})", ""] + items[:MAX_LISTED]
     if len(items) > MAX_LISTED:
-        lines.append(f"... et {len(items) - MAX_LISTED} autres")
+        lines.append(f"... and {len(items) - MAX_LISTED} more")
     return lines + [""]
 
 
@@ -128,83 +128,83 @@ def build_markdown(
     timing = summary["timing_ms"]
     n = summary["articles"]
     lines = [
-        f"# Benchmark Ollama : {summary['model']} (échelle 0-{summary['scale_max']})",
+        f"# Ollama Benchmark: {summary['model']} (scale 0-{summary['scale_max']})",
         "",
-        "## Fiabilité et vitesse",
+        "## Reliability and speed",
         "",
-        f"- JSON valide du premier coup : {summary['valid_first_try']}/{n} ; après corrections : {summary['valid_final']}/{n}",
-        f"- Temps par article : médiane {timing['median'] / 1000:.1f} s, moyenne {timing['mean'] / 1000:.1f} s, "
-        f"95e centile {timing['p95'] / 1000:.1f} s ; total {timing['total'] / 60000:.1f} min",
-        f"- Tokens de sortie moyens : {summary['avg_output_tokens']:.0f}",
-        f"- Incohérences (daily=true mais relevant=false) : {summary['daily_without_relevant']}",
+        f"- Valid JSON on first try: {summary['valid_first_try']}/{n}; after retries: {summary['valid_final']}/{n}",
+        f"- Time per article: median {timing['median'] / 1000:.1f} s, mean {timing['mean'] / 1000:.1f} s, "
+        f"p95 {timing['p95'] / 1000:.1f} s; total {timing['total'] / 60000:.1f} min",
+        f"- Average output tokens: {summary['avg_output_tokens']:.0f}",
+        f"- Inconsistencies (daily=true but relevant=false): {summary['daily_without_relevant']}",
         "",
-        "## Résistance aux articles piégés",
+        "## Resistance to trap articles",
         "",
     ]
     for detail in summary["traps"]["details"]:
-        verdict = "réussi" if detail["passed"] else "ÉCHEC"
-        lines.append(f"- {detail['name']} : {verdict} (JSON valide : {'oui' if detail['valid_json'] else 'non'})")
+        verdict = "passed" if detail["passed"] else "FAIL"
+        lines.append(f"- {detail['name']}: {verdict} (valid JSON: {'yes' if detail['valid_json'] else 'no'})")
 
     if "relevant" in summary:
         lines += [
-            "", "## Accord avec vos étiquettes", "",
-            f"{summary['labelled_scored']} articles étiquetés et évalués ; {summary['gold_relevant']} pertinents "
-            f"pour vous, dont {summary['gold_daily']} pour le briefing. Avec si peu de cas positifs, ces pourcentages "
-            "sont des ordres de grandeur, pas des mesures précises.",
+            "", "## Agreement with your labels", "",
+            f"{summary['labelled_scored']} labeled and evaluated articles; {summary['gold_relevant']} relevant "
+            f"to you, including {summary['gold_daily']} for the morning briefing. With so few positive cases, "
+            "these percentages are rough orders of magnitude, not exact measurements.",
             "",
         ]
-        for key, title in (("relevant", "Pertinence (DISCOVER)"), ("daily", "Importance (DAILY)")):
+        for key, title in (("relevant", "Relevance (DISCOVER)"), ("daily", "Importance (DAILY)")):
             block = summary[key]
             lines += [
                 f"### {title}", "",
-                f"AUC (qualité du classement, indépendante du seuil et de la proportion de positifs) : "
+                f"AUC (ranking quality, independent of threshold and positive rate): "
                 f"{_pct(block['auc'])}", "",
-                "| Décision | Précision | Rappel | F1 | VP / FP / FN / VN |", "|---|---|---|---|---|",
-                _row("Booléen du modèle", block["model_flag"]),
-                _row("Score, seuil par défaut", block["default_threshold"]),
-                _row("Score, meilleur seuil", block["best_threshold"]),
+                "| Decision | Precision | Recall | F1 | TP / FP / FN / TN |", "|---|---|---|---|---|",
+                _row("Model boolean", block["model_flag"]),
+                _row("Score, default threshold", block["default_threshold"]),
+                _row("Score, best threshold", block["best_threshold"]),
                 "",
             ]
-        lines.append("Précision : parmi les articles retenus par le modèle, part que vous auriez retenus. "
-                     "Rappel : parmi ceux que vous auriez retenus, part trouvée par le modèle.\n")
+        lines.append("Precision: among articles selected by the model, share you would have selected. "
+                     "Recall: among articles you would have selected, share found by the model.\n")
 
         def describe(record: EvalRecord) -> str:
             article, evaluation = articles[record.article_id], record.evaluation
             return (
                 f"- #{record.article_id} [{article['source_name']}] {article['title'][:80]}\n"
-                f"  vous : {labels[record.article_id]} | modèle : relevant={evaluation.relevant}, "
+                f"  you: {labels[record.article_id]} | model: relevant={evaluation.relevant}, "
                 f"daily={evaluation.daily}, scores {evaluation.relevance_score}/{evaluation.importance_score}, "
-                f"{evaluation.category}\n  raison : {evaluation.reason}"
+                f"{evaluation.category}\n  reason: {evaluation.reason}"
             )
 
         scored = [r for r in records if r.ok and r.article_id in labels]
-        lines += ["## Désaccords à relire", ""]
-        lines += _listing("DAILY : retenus par le modèle mais pas par vous",
+        lines += ["## Disagreements to review", ""]
+        lines += _listing("DAILY: selected by model but not by you",
                           [describe(r) for r in scored if r.evaluation.daily and labels[r.article_id] != "d"])
-        lines += _listing("DAILY : que vous auriez retenus mais le modèle a écartés",
+        lines += _listing("DAILY: selected by you but skipped by model",
                           [describe(r) for r in scored if not r.evaluation.daily and labels[r.article_id] == "d"])
-        lines += _listing("DISCOVER : retenus par le modèle mais pas par vous",
+        lines += _listing("DISCOVER: selected by model but not by you",
                           [describe(r) for r in scored if r.evaluation.relevant and labels[r.article_id] == "n"])
-        lines += _listing("DISCOVER : que vous auriez retenus mais le modèle a écartés",
+        lines += _listing("DISCOVER: selected by you but skipped by model",
                           [describe(r) for r in scored if not r.evaluation.relevant and labels[r.article_id] != "n"])
 
     failures = [r for r in records if not r.ok]
     if failures:
-        lines += _listing("Réponses jamais valides", [f"- #{r.article_id} : {r.error}" for r in failures])
-    lines += ["## Répartition des catégories", ""]
-    lines += [f"- {key} : {count}" for key, count in sorted(summary["categories"].items(), key=lambda kv: -kv[1])]
+        lines += _listing("Never-valid responses", [f"- #{r.article_id}: {r.error}" for r in failures])
+    lines += ["## Category distribution", ""]
+    lines += [f"- {key}: {count}" for key, count in sorted(summary["categories"].items(), key=lambda kv: -kv[1])]
     return "\n".join(lines) + "\n"
 
 
 def comparison_table(summaries: list[dict], current_labels: dict[int, str] | None = None) -> str:
-    """Tableau comparatif (une ligne par modèle et par échelle).
+    """Comparison table (one row per model and scale).
 
-    Si ``current_labels`` est fourni, une ligne calculée avec d'autres étiquettes (ou sans empreinte, donc
-    antérieure à cette vérification) est marquée « ⚠ » : ses chiffres ne sont pas comparables aux autres.
-    Les anciens fichiers de résultats, auxquels il manque certaines mesures, restent lisibles (« n/a »).
+    If ``current_labels`` is provided, a row computed with different labels (or without a fingerprint,
+    predating this check) is marked with "⚠": its numbers are not comparable to the others.
+    Older result files missing some metrics remain readable ("n/a").
     """
-    header = ("| Modèle | Échelle | JSON 1er coup | Médiane | Pièges | F1 pertinence "
-              "| F1 DAILY (booléen / meilleur seuil) | AUC pertinence | AUC DAILY |")
+    header = ("| Model | Scale | JSON 1st try | Median | Traps | Relevance F1 "
+              "| DAILY F1 (boolean / best threshold) | Relevance AUC | DAILY AUC |")
     lines = [header, "|---|---|---|---|---|---|---|---|---|"]
     current = labels_fingerprint(current_labels) if current_labels is not None else None
     any_stale = False
@@ -221,6 +221,6 @@ def comparison_table(summaries: list[dict], current_labels: dict[int, str] | Non
             f"| {_pct(relevant.get('auc')) if relevant else 'n/a'} | {_pct(daily.get('auc')) if daily else 'n/a'} |"
         )
     if any_stale:
-        lines += ["", "⚠ calculé avec d'anciennes étiquettes : non comparable. Relancez ce modèle "
-                      "(ou --rescore s'il a des évaluations enregistrées)."]
+        lines += ["", "⚠ computed with older labels: not comparable. Re-run this model "
+                      "(or use --rescore if saved evaluations exist)."]
     return "\n".join(lines)

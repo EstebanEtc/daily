@@ -1,7 +1,7 @@
-"""Les décisions « pertinent » et « important » sont CALCULÉES par l'application à partir des scores et de seuils.
+"""The "relevant" and "important" decisions are COMPUTED by the app from scores and thresholds.
 
-Jamais à partir des booléens du modèle (mal calibrés). Changer un seuil dans settings.toml s'applique donc à toutes les
-évaluations existantes, sans rappeler le modèle : voir ``apply_thresholds``.
+Never from the model's booleans (poorly calibrated). Changing a threshold in settings.toml therefore
+applies to all existing evaluations without calling the model again: see ``apply_thresholds``.
 """
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import sqlite3
 
 
 def flags_for(relevance_score: int, importance_score: int, relevance_min: int, importance_min: int) -> tuple[bool, bool]:
-    """Retourne ``(relevant, daily)``. Un article retenu pour DAILY est toujours pertinent."""
+    """Return ``(relevant, daily)``. Any article selected for DAILY is always relevant."""
     daily = importance_score >= importance_min
     return (relevance_score >= relevance_min or daily), daily
 
@@ -20,9 +20,9 @@ def thresholds_from(settings: dict) -> tuple[int, int]:
 
 
 def apply_thresholds(connection: sqlite3.Connection, relevance_min: int, importance_min: int) -> int:
-    """Recalcule ``relevant`` et ``daily`` des évaluations COURANTES. Retourne le nombre de lignes modifiées.
+    """Recompute ``relevant`` and ``daily`` for CURRENT evaluations. Return the number of updated rows.
 
-    L'historique (évaluations remplacées) n'est pas touché : il garde les décisions prises à l'époque.
+    History (superseded evaluations) is left untouched: it preserves the decisions made at the time.
     """
     cursor = connection.execute(
         """

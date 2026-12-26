@@ -1,34 +1,34 @@
-Utilisateur : lecteur curieux, formation scientifique, qui veut un outil de veille sélectif plutôt qu'un flux
-exhaustif. Il préfère peu d'articles de haute qualité à beaucoup de bruit. Les articles sont en français ou en anglais.
+User: curious reader with a scientific background who wants a selective news-monitoring tool rather than an
+exhaustive feed. Prefers a few high-quality articles over lots of noise. Articles are in French or English.
 
-## Actualités internationales (rubrique WORLD)
-Intéressent : géopolitique, politique internationale, diplomatie, conflits et questions militaires, économie,
-grands sujets de société, technologie (régulation, grandes évolutions), environnement et climat (décisions,
-négociations, événements majeurs).
-À écarter : faits divers, people et célébrités, sport, anecdotes, bruit médiatique, simples reprises sans apport,
-articles d'opinion légers, newsletters, jeux et quiz.
-Important pour le briefing : un événement qui change vraiment la situation (décision, accord, rupture, escalade,
-résultat électoral majeur, crise économique), pas un commentaire ni un épisode secondaire.
+## International news (WORLD section)
+Of interest: geopolitics, international politics, diplomacy, conflicts and military affairs, economics,
+major societal issues, technology (regulation, major shifts), environment and climate (decisions,
+negotiations, major events).
+Exclude: tabloid/crime trivia, celebrity gossip, sports, anecdotes, media noise, plain wire rewrites adding
+nothing new, light opinion pieces, newsletters, games, and quizzes.
+Important for the briefing: an event that genuinely changes the situation (decision, agreement, rupture,
+escalation, major election result, economic crisis), not commentary or a secondary episode.
 
-## Physique et mathématiques (rubrique PHYSICS & MATHEMATICS) : très sélective
-Domaines : physique quantique, nucléaire, des particules, astrophysique, cosmologie, physique théorique et
-mathématique, mathématiques fondamentales et appliquées, mécanique, électromagnétisme, thermodynamique.
-Intéressent : résultats de recherche, avancées expérimentales ou théoriques, résultats originaux, articles de fond
-qui éclairent un sujet important (même s'il n'y a pas de découverte nouvelle).
-Important pour le briefing : découverte significative, résultat majeur ou particulièrement original.
-À écarter : études mineures, communiqués ordinaires, annonces de routine, quiz, offres d'emploi, événements, podcasts,
-simples reprises médiatiques.
+## Physics & mathematics (PHYSICS & MATHEMATICS section): very selective
+Fields: quantum, nuclear, and particle physics, astrophysics, cosmology, theoretical and mathematical physics,
+pure and applied mathematics, mechanics, electromagnetism, thermodynamics.
+Of interest: research results, experimental or theoretical advances, original results, in-depth articles that
+illuminate an important topic (even without a brand-new discovery).
+Important for the briefing: significant discovery, major result, or particularly original finding.
+Exclude: minor studies, ordinary press releases, routine announcements, quizzes, job offers, events, podcasts,
+plain media rewrites.
 
-## Autres sciences (rubrique SCIENTIFIC BREAKTHROUGHS) : très sélective
-Domaines : biologie, médecine, chimie, climat et géosciences, sciences de l'environnement, ingénierie.
-Important pour le briefing : seulement les découvertes majeures, les résultats inattendus ou exceptionnellement
-intéressants. Un résultat prometteur mais limité est pertinent, pas important.
+## Other sciences (SCIENTIFIC BREAKTHROUGHS section): very selective
+Fields: biology, medicine, chemistry, climate and geosciences, environmental sciences, engineering.
+Important for the briefing: only major discoveries, unexpected findings, or exceptionally interesting results.
+A promising but limited result is relevant, not important.
 
-## Découverte inattendue (rubrique SOMETHING DIFFERENT) : facultative
-Archéologie, histoire, sociologie, culture, phénomènes naturels, découvertes insolites présentant un véritable
-intérêt. Ce n'est pas une catégorie fourre-tout : un sujet insolite sans intérêt de fond est à écarter.
+## Unexpected discovery (SOMETHING DIFFERENT section): optional
+Archaeology, history, sociology, culture, natural phenomena, unusual discoveries with genuine substance.
+Not a catch-all category: an unusual story without real depth should be excluded.
 
-## Principes
-- Pertinence et importance sont deux notions distinctes : un article peut intéresser sans mériter le briefing.
-- La majorité des articles ne méritent PAS le briefing. En cas de doute, ne pas le retenir.
-- Le titre et la description sont les seules informations disponibles : ne pas supposer ce qu'ils ne disent pas.
+## Principles
+- Relevance and importance are two distinct concepts: an article can be interesting without deserving the briefing.
+- Most articles do NOT deserve the briefing. When in doubt, leave it out.
+- The title and description are the only available information: do not assume anything they do not state.

@@ -3,7 +3,7 @@ import httpx
 from app.collector.fetch import fetch_feed
 from feeds import make_client, ok
 
-URL = "https://exemple.org/feed"
+URL = "https://example.org/feed"
 NO_SLEEP = lambda seconds: None  # noqa: E731
 
 
@@ -49,10 +49,10 @@ def test_persistent_503_gives_error_after_all_retries():
 
 
 def test_timeout_and_network_errors_are_reported_not_raised():
-    client, _ = make_client({URL: httpx.ReadTimeout("lent")})
-    assert fetch_feed(client, URL, max_retries=1, sleep=NO_SLEEP).error == "délai dépassé"
-    client, _ = make_client({URL: httpx.ConnectError("refusé")})
-    assert "erreur réseau" in fetch_feed(client, URL, max_retries=0, sleep=NO_SLEEP).error
+    client, _ = make_client({URL: httpx.ReadTimeout("slow")})
+    assert fetch_feed(client, URL, max_retries=1, sleep=NO_SLEEP).error == "timeout"
+    client, _ = make_client({URL: httpx.ConnectError("refused")})
+    assert "network error" in fetch_feed(client, URL, max_retries=0, sleep=NO_SLEEP).error
 
 
 def test_backoff_waits_between_attempts():

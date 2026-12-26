@@ -1,4 +1,4 @@
-"""Outils de test : fabrique de flux RSS/Atom et client HTTP simulé (aucun accès réseau)."""
+"""Test helpers: RSS/Atom feed factory and mock HTTP client (no network access)."""
 from __future__ import annotations
 
 from xml.sax.saxutils import escape
@@ -6,8 +6,8 @@ from xml.sax.saxutils import escape
 import httpx
 
 
-def rss(items: list[dict], title: str = "Flux de test") -> bytes:
-    """Construit un flux RSS 2.0. Chaque item : title, link, description, pub (RFC 822), image."""
+def rss(items: list[dict], title: str = "Test feed") -> bytes:
+    """Build an RSS 2.0 feed. Each item: title, link, description, pub (RFC 822), image."""
     body = []
     for item in items:
         parts = [f"<title>{escape(item['title'])}</title>"] if item.get("title") is not None else []
@@ -22,7 +22,7 @@ def rss(items: list[dict], title: str = "Flux de test") -> bytes:
         body.append("<item>" + "".join(parts) + "</item>")
     xml = (
         '<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel>'
-        f"<title>{escape(title)}</title><link>https://exemple.org</link><description>t</description>"
+        f"<title>{escape(title)}</title><link>https://example.org</link><description>t</description>"
         + "".join(body)
         + "</channel></rss>"
     )
@@ -30,9 +30,9 @@ def rss(items: list[dict], title: str = "Flux de test") -> bytes:
 
 
 def make_client(routes: dict) -> tuple[httpx.Client, list[httpx.Request]]:
-    """Client HTTP simulé. ``routes`` : URL -> httpx.Response, exception, ou fonction(request).
+    """Mock HTTP client. ``routes``: URL -> httpx.Response, exception, or callable(request).
 
-    Retourne le client et la liste (mutable) des requêtes reçues, pour les vérifier.
+    Returns the client and the mutable list of received requests for inspection.
     """
     received: list[httpx.Request] = []
 
@@ -40,7 +40,7 @@ def make_client(routes: dict) -> tuple[httpx.Client, list[httpx.Request]]:
         received.append(request)
         route = routes.get(str(request.url))
         if route is None:
-            return httpx.Response(404, text="introuvable")
+            return httpx.Response(404, text="not found")
         if callable(route):
             route = route(request)
         if isinstance(route, Exception):

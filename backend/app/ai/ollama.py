@@ -1,7 +1,7 @@
-"""Client Ollama bas niveau (HTTP), avec sortie JSON structurée.
+"""Low-level Ollama client (HTTP) with structured JSON output.
 
-Phase 4 le placera derrière l'interface ``LLMProvider`` ; aucun autre module ne doit parler à Ollama.
-Toute erreur (réseau, modèle absent, délai dépassé) est convertie en ``OllamaError``.
+Phase 4 wraps it behind the ``LLMProvider`` interface; no other module should talk to Ollama.
+Any error (network, missing model, timeout) is converted into ``OllamaError``.
 """
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from app.ai.errors import LLMError
 
 
 class OllamaError(LLMError):
-    """Ollama est injoignable, le modèle est absent ou la requête a échoué."""
+    """Ollama is unreachable, the model is missing, or the request failed."""
 
 
 @dataclass(frozen=True)
@@ -21,8 +21,8 @@ class ChatResult:
     content: str
     prompt_tokens: int = 0
     output_tokens: int = 0
-    load_ms: int = 0       # chargement du modèle en mémoire (non nul au premier appel)
-    total_ms: int = 0      # durée totale mesurée par Ollama
+    load_ms: int = 0       # model loading time in memory (non-zero on first call)
+    total_ms: int = 0      # total duration reported by Ollama
 
 
 def _ns_to_ms(value: object) -> int:
@@ -51,14 +51,14 @@ class OllamaClient:
         try:
             return self._client.request(method, f"{self._host}{path}", json=payload)
         except httpx.TimeoutException as error:
-            raise OllamaError("délai dépassé (le modèle est peut-être trop lent ou trop gros)") from error
+            raise OllamaError("timeout exceeded (the model may be too slow or too large)") from error
         except httpx.HTTPError as error:
-            raise OllamaError(f"Ollama injoignable sur {self._host} ({type(error).__name__})") from error
+            raise OllamaError(f"Ollama unreachable at {self._host} ({type(error).__name__})") from error
 
     def list_models(self) -> list[str]:
         response = self._request("GET", "/api/tags")
         if response.status_code != 200:
-            raise OllamaError(f"Ollama a répondu HTTP {response.status_code}")
+            raise OllamaError(f"Ollama returned HTTP {response.status_code}")
         return [item["name"] for item in response.json().get("models", [])]
 
     def has_model(self, model: str) -> bool:
@@ -74,10 +74,10 @@ class OllamaClient:
         num_predict: int = 400,
         think: bool | None = False,
     ) -> ChatResult:
-        """Un appel de chat avec sortie contrainte par ``schema``.
+        """A chat call with output constrained by ``schema``.
 
-        ``think=False`` désactive le mode « raisonnement » des modèles qui en ont un (Qwen3...) : plus
-        rapide et JSON plus propre. Si le modèle ne gère pas ce paramètre, la requête est refaite sans lui.
+        ``think=False`` disables the "reasoning" mode of models that support it (Qwen3...): faster
+        and cleaner JSON. If the model does not support this parameter, the request is retried without it.
         """
         payload = {
             "model": model,
@@ -92,19 +92,19 @@ class OllamaClient:
 
         response = self._request("POST", "/api/chat", payload)
         if response.status_code == 400 and "think" in payload and "think" in response.text.lower():
-            self._models_without_think.add(model)  # ce modèle n'accepte pas le paramètre : on ne le renvoie plus
+            self._models_without_think.add(model)  # this model does not accept the parameter: stop sending it
             payload.pop("think")
             response = self._request("POST", "/api/chat", payload)
 
         if response.status_code == 404:
-            raise OllamaError(f"modèle introuvable : ollama pull {model}")
+            raise OllamaError(f"model not found: ollama pull {model}")
         if response.status_code != 200:
-            raise OllamaError(f"Ollama a répondu HTTP {response.status_code} : {response.text[:200]}")
+            raise OllamaError(f"Ollama returned HTTP {response.status_code}: {response.text[:200]}")
         try:
             body = response.json()
             content = body["message"]["content"]
         except (ValueError, KeyError, TypeError) as error:
-            raise OllamaError("réponse d'Ollama illisible") from error
+            raise OllamaError("unreadable response from Ollama") from error
         return ChatResult(
             content=content,
             prompt_tokens=int(body.get("prompt_eval_count") or 0),

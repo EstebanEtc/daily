@@ -1,4 +1,4 @@
-# Configuration des outils uniquement (pas de packaging : DAILY est une application locale).
+# Tooling configuration only (no packaging: DAILY is a local application).
 [tool.pytest.ini_options]
 pythonpath = ["backend", "backend/tests"]
 testpaths = ["backend/tests"]

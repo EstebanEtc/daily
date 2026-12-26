@@ -1,1 +1,1 @@
-"""Routes FastAPI minces (aucune logique métier). Phase 3."""
+"""Thin FastAPI routes (no business logic). Phase 3."""

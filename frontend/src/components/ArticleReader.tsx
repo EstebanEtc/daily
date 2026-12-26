@@ -33,8 +33,8 @@ export function ArticleReader({
   if (!article) {
     return (
       <div className="reader empty">
-        <p>Sélectionnez un article pour lire sa description.</p>
-        <p className="hint">Raccourcis : <kbd>j</kbd> / <kbd>k</kbd> naviguer · <kbd>m</kbd> lu · <kbd>s</kbd> favori · <kbd>o</kbd> ouvrir · <kbd>/</kbd> rechercher</p>
+        <p>Select an article to read its description.</p>
+        <p className="hint">Shortcuts: <kbd>j</kbd> / <kbd>k</kbd> navigate · <kbd>m</kbd> read · <kbd>s</kbd> favorite · <kbd>o</kbd> open · <kbd>/</kbd> search</p>
       </div>
     );
   }
@@ -46,8 +46,8 @@ export function ArticleReader({
   const evaluation = currentDetail?.evaluation ?? null;
 
   return (
-    <article className="reader" aria-label="Article sélectionné">
-      <button type="button" className="back" onClick={onBack}>← Retour à la liste</button>
+    <article className="reader" aria-label="Selected article">
+      <button type="button" className="back" onClick={onBack}>← Back to list</button>
       <h1>{article.title}</h1>
       <p className="meta">
         {article.sources.map((source) => source.name).join(", ") || sourceLabel(article.sources)}
@@ -67,25 +67,25 @@ export function ArticleReader({
         />
       )}
 
-      <p className="description">{article.description ?? "Aucune description fournie par la source."}</p>
+      <p className="description">{article.description ?? "No description provided by the source."}</p>
 
       <div className="actions">
-        <button type="button" className="primary" onClick={onOpen}>Ouvrir l'article</button>
+        <button type="button" className="primary" onClick={onOpen}>Open article</button>
         <button type="button" aria-pressed={article.is_favorite} onClick={onToggleFavorite}>
-          {article.is_favorite ? "★ Retirer des favoris" : "☆ Ajouter aux favoris"}
+          {article.is_favorite ? "★ Remove from favorites" : "☆ Add to favorites"}
         </button>
         <button type="button" onClick={onToggleRead}>
-          {article.is_read ? "Marquer comme non lu" : "Marquer comme lu"}
+          {article.is_read ? "Mark as unread" : "Mark as read"}
         </button>
       </div>
 
       {evaluation && (
-        <section className="evaluation" aria-label="Pourquoi cet article ?">
-          <h2>Pourquoi cet article ?</h2>
+        <section className="evaluation" aria-label="Why this article?">
+          <h2>Why this article?</h2>
 
           <div className="eval-summary">
             <span className="eval-pill" data-relevant={evaluation.relevant}>
-              {evaluation.relevant ? "Pertinent (DISCOVER)" : "Hors sélection"}
+              {evaluation.relevant ? "Relevant (DISCOVER)" : "Not selected"}
             </span>
             {evaluation.daily && <span className="eval-pill daily">Important (DAILY)</span>}
             {evaluation.category_label && (
@@ -94,12 +94,12 @@ export function ArticleReader({
                 {evaluation.daily_section ? ` · ${SECTION_LABELS[evaluation.daily_section] ?? evaluation.daily_section}` : ""}
               </span>
             )}
-            {evaluation.override && <span className="eval-pill override">Décision manuelle</span>}
+            {evaluation.override && <span className="eval-pill override">Manual override</span>}
           </div>
 
           {evaluation.prefilter_status === "rejected" && (
             <p className="meta">
-              Écarté par le préfiltre{evaluation.prefilter_reason ? ` (${evaluation.prefilter_reason})` : ""}.
+              Skipped by prefilter{evaluation.prefilter_reason ? ` (${evaluation.prefilter_reason})` : ""}.
             </p>
           )}
 
@@ -107,12 +107,12 @@ export function ArticleReader({
             <>
               {evaluation.ai.reason && <p className="eval-reason">{evaluation.ai.reason}</p>}
               <p className="meta">
-                Pertinence {evaluation.ai.relevance_score}/10 · Importance {evaluation.ai.importance_score}/10 · {evaluation.ai.model}
+                Relevance {evaluation.ai.relevance_score}/10 · Importance {evaluation.ai.importance_score}/10 · {evaluation.ai.model}
               </p>
             </>
           ) : (
             !evaluation.override && evaluation.prefilter_status !== "rejected" && (
-              <p className="meta">Pas encore évalué par l'IA.</p>
+              <p className="meta">Not yet evaluated by AI.</p>
             )
           )}
 
@@ -130,7 +130,7 @@ export function ArticleReader({
                 )
               }
             >
-              Pertinent
+              Relevant
             </button>
             <button
               type="button"
@@ -143,14 +143,14 @@ export function ArticleReader({
             </button>
             {categories.length > 0 && (
               <label className="eval-category">
-                <span>Thème</span>
+                <span>Topic</span>
                 <select
-                  aria-label="Thème de l'article"
+                  aria-label="Article topic"
                   value={evaluation.category_key ?? ""}
                   disabled={evaluationBusy}
                   onChange={(event) => onOverride({ category_key: event.target.value || null })}
                 >
-                  <option value="">{evaluation.ai?.category_key ? "Thème de l'IA" : "Sans thème"}</option>
+                  <option value="">{evaluation.ai?.category_key ? "AI topic" : "No topic"}</option>
                   {categories.map((category) => (
                     <option key={category.key} value={category.key}>{category.label}</option>
                   ))}
@@ -159,24 +159,24 @@ export function ArticleReader({
             )}
             {evaluation.override && (
               <button type="button" disabled={evaluationBusy} onClick={onResetOverride}>
-                Revenir à la décision de l'IA
+                Revert to AI decision
               </button>
             )}
             <button
               type="button"
               disabled={!ollamaReady || evaluationBusy}
-              title={ollamaReady ? undefined : "Ollama ou le modèle n'est pas disponible"}
+              title={ollamaReady ? undefined : "Ollama or the model is not available"}
               onClick={onReevaluate}
             >
-              Réévaluer
+              Re-evaluate
             </button>
           </div>
         </section>
       )}
 
       {duplicates.length > 0 && (
-        <section className="same-story" aria-label="Même sujet">
-          <h2>Même sujet ({duplicates.length})</h2>
+        <section className="same-story" aria-label="Same topic">
+          <h2>Same topic ({duplicates.length})</h2>
           <ul>
             {duplicates.map((duplicate) => (
               <li key={duplicate.id}>

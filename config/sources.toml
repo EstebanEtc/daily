@@ -1,61 +1,61 @@
-# Sources initiales. Ce fichier ne fait que AMORCER la base : une source déjà présente
-# (même feed_url) n'est jamais modifiée ni réactivée. Ensuite, la gestion des sources se fait
-# depuis l'interface (phase 3). Testez un flux avant de l'ajouter : scripts/check_feeds.py
+# Initial sources. This file only SEEDS the database: an existing source
+# (same feed_url) is never modified or reactivated. Afterwards, manage sources
+# from the UI (phase 3). Test a feed before adding it: scripts/check_feeds.py
 
-folders = ["Actualités", "Physique et mathématiques", "Sciences"]
+folders = ["News", "Physics & Mathematics", "Science"]
 
 [[sources]]
 name = "The Guardian World"
 feed_url = "https://www.theguardian.com/world/rss"
 site_url = "https://www.theguardian.com/world"
 language = "en"
-folder = "Actualités"
+folder = "News"
 
 [[sources]]
 name = "BBC World"
 feed_url = "https://feeds.bbci.co.uk/news/world/rss.xml"
 site_url = "https://www.bbc.com/news/world"
 language = "en"
-folder = "Actualités"
+folder = "News"
 
 [[sources]]
 name = "Le Monde International"
 feed_url = "https://www.lemonde.fr/international/rss_full.xml"
 site_url = "https://www.lemonde.fr/international/"
 language = "fr"
-folder = "Actualités"
+folder = "News"
 
 [[sources]]
 name = "Quanta Magazine"
 feed_url = "https://www.quantamagazine.org/feed/"
 site_url = "https://www.quantamagazine.org"
 language = "en"
-folder = "Physique et mathématiques"
+folder = "Physics & Mathematics"
 
 [[sources]]
 name = "Nature"
 feed_url = "https://www.nature.com/nature.rss"
 site_url = "https://www.nature.com/nature"
 language = "en"
-folder = "Physique et mathématiques"
+folder = "Physics & Mathematics"
 
 [[sources]]
 name = "Physics World"
 feed_url = "https://physicsworld.com/feed/"
 site_url = "https://physicsworld.com"
 language = "en"
-folder = "Physique et mathématiques"
+folder = "Physics & Mathematics"
 
 [[sources]]
 name = "APS Physics"
 feed_url = "https://feeds.aps.org/rss/recent/physics.xml"
 site_url = "https://physics.aps.org"
 language = "en"
-folder = "Physique et mathématiques"
+folder = "Physics & Mathematics"
 
 [[sources]]
 name = "ScienceDaily"
 feed_url = "https://www.sciencedaily.com/rss/all.xml"
 site_url = "https://www.sciencedaily.com"
 language = "en"
-folder = "Sciences"
+folder = "Science"

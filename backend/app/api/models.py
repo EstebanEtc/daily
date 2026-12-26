@@ -1,4 +1,4 @@
-"""Modèles de requêtes et de réponses de l'API (validation + documentation automatique)."""
+"""API request and response models (validation + automatic OpenAPI documentation)."""
 from __future__ import annotations
 
 import re
@@ -7,7 +7,7 @@ from typing import Annotated
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, model_validator
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
-# Mise en minuscules AVANT la vérification du motif : « FR » est accepté et enregistré « fr ».
+# Lowercase BEFORE pattern validation: "FR" is accepted and stored as "fr".
 Language = Annotated[
     str,
     BeforeValidator(lambda value: value.strip().lower() if isinstance(value, str) else value),
@@ -37,12 +37,12 @@ class ArticleOut(BaseModel):
     is_read: bool
     is_favorite: bool
     cluster_id: int | None
-    duplicates_count: int = Field(description="Nombre d'autres articles du même sujet (masqués par défaut)")
+    duplicates_count: int = Field(description="Number of other articles on the same topic (hidden by default)")
 
 
 class ArticlePage(BaseModel):
     items: list[ArticleOut]
-    next_cursor: str | None = Field(description="À repasser dans ?cursor= pour la page suivante ; null = fin")
+    next_cursor: str | None = Field(description="Pass back as ?cursor= for the next page; null = end")
 
 
 class DuplicateOut(BaseModel):
@@ -61,7 +61,7 @@ class OverrideOut(BaseModel):
 
 
 class AiResult(BaseModel):
-    """Résultat brut de l'IA pour un article (avant toute décision manuelle)."""
+    """Raw AI result for an article (before any manual override)."""
 
     category_key: str | None
     relevance_score: int
@@ -75,7 +75,7 @@ class AiResult(BaseModel):
 
 
 class ArticleEvaluation(BaseModel):
-    """Décision EFFECTIVE (la décision manuelle prime sur l'IA), avec le détail de l'une et de l'autre."""
+    """EFFECTIVE decision (manual override takes precedence over AI), with details of both."""
 
     relevant: bool
     daily: bool
@@ -101,7 +101,7 @@ class ArticleStatePatch(BaseModel):
     @model_validator(mode="after")
     def _at_least_one(self) -> "ArticleStatePatch":
         if self.is_read is None and self.is_favorite is None:
-            raise ValueError("indiquez is_read et/ou is_favorite")
+            raise ValueError("specify is_read and/or is_favorite")
         return self
 
 
@@ -111,18 +111,18 @@ class ArticleState(BaseModel):
 
 
 class MarkReadRequest(BaseModel):
-    """Marque comme lus tous les articles du périmètre. Un périmètre est OBLIGATOIRE (ou ``all: true``)."""
+    """Mark all articles in scope as read. A scope is REQUIRED (or ``all: true``)."""
 
     model_config = ConfigDict(extra="forbid")
     source_id: int | None = None
     folder_id: int | None = None
-    older_than: str | None = Field(default=None, description="Date ISO-8601 : articles parus avant cette date")
+    older_than: str | None = Field(default=None, description="ISO-8601 date: articles published before this date")
     all: bool = False
 
     @model_validator(mode="after")
     def _needs_a_scope(self) -> "MarkReadRequest":
         if not (self.source_id or self.folder_id or self.older_than or self.all):
-            raise ValueError("précisez source_id, folder_id, older_than ou all=true")
+            raise ValueError("specify source_id, folder_id, older_than, or all=true")
         return self
 
 
@@ -133,11 +133,11 @@ class MarkReadResult(BaseModel):
 class Counts(BaseModel):
     total_unread: int
     favorites: int
-    sources: dict[int, int] = Field(description="id de source -> articles non lus")
-    folders: dict[int, int] = Field(description="id de dossier -> articles non lus")
+    sources: dict[int, int] = Field(description="source_id -> unread articles")
+    folders: dict[int, int] = Field(description="folder_id -> unread articles")
 
 
-# ------------------------------------------------------------------ dossiers
+# ------------------------------------------------------------------ folders
 
 
 class FolderOut(BaseModel):
@@ -188,14 +188,14 @@ class SourceCreate(BaseModel):
 
 
 class SourcePatch(BaseModel):
-    """Modification partielle. ``folder_id: null`` retire la source de son dossier."""
+    """Partial update. ``folder_id: null`` removes the source from its folder."""
 
     model_config = ConfigDict(extra="forbid")
     name: Name | None = None
     language: Language | None = None
     folder_id: int | None = None
     is_active: bool | None = None
-    archived: bool | None = Field(default=None, description="true = archiver (jamais d'article supprimé) ; false = restaurer")
+    archived: bool | None = Field(default=None, description="true = archive (no articles deleted); false = restore")
 
 
 class PreviewRequest(BaseModel):
@@ -210,7 +210,7 @@ class PreviewSample(BaseModel):
 
 class PreviewOut(BaseModel):
     feed_url: str
-    discovered_from: str | None = Field(description="Page d'origine si l'adresse du flux a été trouvée automatiquement")
+    discovered_from: str | None = Field(description="Origin page if the feed URL was auto-discovered")
     title: str | None
     language: str | None
     article_count: int
@@ -221,18 +221,18 @@ class PreviewOut(BaseModel):
     existing_source_id: int | None
 
 
-# ------------------------------------------------------------------ collecte
+# ------------------------------------------------------------------ collection
 
 
 class CollectRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    source_ids: list[int] | None = Field(default=None, description="Limite la collecte à ces sources (défaut : toutes)")
-    evaluate: bool = Field(default=False, description="Évaluer ensuite les articles par l'IA (ignoré avec une remarque si Ollama est absent)")
+    source_ids: list[int] | None = Field(default=None, description="Limit collection to these sources (default: all)")
+    evaluate: bool = Field(default=False, description="Evaluate articles afterward with AI (skipped with a note if Ollama is offline)")
 
 
 class EvaluateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    limit: int | None = Field(default=None, ge=1, le=1000, description="Nombre maximal d'articles à évaluer (défaut : plafond des réglages)")
+    limit: int | None = Field(default=None, ge=1, le=1000, description="Max articles to evaluate (default: settings cap)")
 
 
 class CollectStarted(BaseModel):
@@ -264,8 +264,8 @@ class RunOut(BaseModel):
     articles_evaluated: int
     articles_relevant: int
     ollama_model: str | None
-    error: str | None = Field(description="Cause d'un échec")
-    note: str | None = Field(description="Remarque non fatale (par ex. évaluation ignorée : Ollama injoignable)")
+    error: str | None = Field(description="Reason for failure")
+    note: str | None = Field(description="Non-fatal note (e.g. evaluation skipped: Ollama unreachable)")
     sources: list[RunSourceOut]
 
 
@@ -275,7 +275,7 @@ class Health(BaseModel):
     collecting: bool
 
 
-# ------------------------------------------------------------------ IA et DISCOVER
+# ------------------------------------------------------------------ AI and DISCOVER
 
 
 class OllamaStatus(BaseModel):
@@ -290,16 +290,16 @@ class AiStatus(BaseModel):
     profile_version: int
     prompt_version: str
     freshness_days: int
-    pending: int = Field(description="Articles récents à évaluer (nouveaux, corrigés ou périmés)")
+    pending: int = Field(description="Recent articles to evaluate (new, edited, or stale)")
     up_to_date: int
-    given_up: int = Field(description="Articles abandonnés après des échecs répétés (réessayés si quelque chose change)")
-    rejected: int = Field(description="Articles écartés par le préfiltre (toujours visibles dans FEED)")
+    given_up: int = Field(description="Articles skipped after repeated failures (retried if anything changes)")
+    rejected: int = Field(description="Articles rejected by prefilter (still visible in FEED)")
     relevance_threshold: int
     importance_threshold: int
 
 
 class OverridePut(BaseModel):
-    """Décision manuelle. Un champ absent est inchangé ; ``null`` explicite le retire ; tout retiré = retour à l'IA."""
+    """Manual override. Omitted fields are unchanged; explicit ``null`` clears it; clearing all reverts to AI."""
 
     model_config = ConfigDict(extra="forbid")
     relevant: bool | None = None
@@ -309,9 +309,9 @@ class OverridePut(BaseModel):
     @model_validator(mode="after")
     def _valid(self) -> "OverridePut":
         if not self.model_fields_set:
-            raise ValueError("indiquez relevant, daily et/ou category_key")
+            raise ValueError("specify relevant, daily, and/or category_key")
         if self.relevant is False and self.daily is True:
-            raise ValueError("un article ne peut pas être « important » sans être « pertinent »")
+            raise ValueError('an article cannot be marked "important" without being "relevant"')
         return self
 
 
@@ -322,7 +322,7 @@ class DiscoverItem(ArticleOut):
     relevance_score: int | None
     importance_score: int | None
     reason: str | None
-    selected_at: str | None = Field(description="Date de sélection (évaluation par l'IA, ou décision manuelle)")
+    selected_at: str | None = Field(description="Selection timestamp (AI evaluation or manual override)")
     has_override: bool
 
 
@@ -345,7 +345,7 @@ class CategoryCount(BaseModel):
 
 
 class DiscoverDay(BaseModel):
-    day: str = Field(description="Jour de sélection (UTC), AAAA-MM-JJ")
+    day: str = Field(description="Selection day (UTC), YYYY-MM-DD")
     count: int
 
 
@@ -410,7 +410,7 @@ class DailyExportResult(BaseModel):
     message: str
 
 
-# ------------------------------------------------------------------ Réglages & profil
+# ------------------------------------------------------------------ Settings & profile
 
 
 class SettingsOut(BaseModel):

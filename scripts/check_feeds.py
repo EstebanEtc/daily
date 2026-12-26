@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Teste des flux RSS SANS toucher à la base de données.
+"""Test RSS feeds WITHOUT touching the database.
 
-Pour chaque flux : statut HTTP, nombre d'entrées, article le plus récent, part des
-entrées avec description, exemple de titre, avertissements.
+For each feed: HTTP status, entry count, latest article, share of
+entries with a description, sample title, warnings.
 
-Usage (environnement virtuel actif) :
-    python scripts/check_feeds.py                 # teste toutes les sources de config/sources.toml
-    python scripts/check_feeds.py --url https://exemple.org/feed.xml   # teste un flux de votre choix
+Usage (virtual environment active):
+    python scripts/check_feeds.py                 # test all sources in config/sources.toml
+    python scripts/check_feeds.py --url https://example.org/feed.xml   # test a feed of your choice
 """
 import argparse
 import sys
@@ -23,39 +23,39 @@ def check(client, name: str, url: str, language: str | None, max_articles: int) 
     print(f"\n{name}" + (f"\n  {url}" if name != url else ""))
     result = fetch_feed(client, url, max_retries=1, backoff_seconds=1)
     if result.status != "ok":
-        print(f"  ✗ échec : {result.error} ({result.duration_ms} ms)")
+        print(f"  ✗ failed: {result.error} ({result.duration_ms} ms)")
         return False
     try:
         parsed = parse_feed(result.content, language, max_articles)
     except FeedParseError as error:
-        print(f"  ✗ HTTP {result.http_status} mais contenu inexploitable : {error}")
+        print(f"  ✗ HTTP {result.http_status} but unusable content: {error}")
         return False
 
     articles = parsed.articles
     if not articles:
-        print(f"  ! HTTP {result.http_status}, flux valide mais vide")
+        print(f"  ! HTTP {result.http_status}, valid feed but empty")
         return True
     dates = [article.published_at for article in articles if article.published_at]
     with_description = sum(1 for article in articles if article.description)
     average_length = (
         sum(len(article.description) for article in articles if article.description) // max(with_description, 1)
     )
-    print(f"  ✓ HTTP {result.http_status} en {result.duration_ms} ms : {len(articles)} articles")
-    print(f"    plus récent : {max(dates) if dates else 'aucune date fournie'}"
-          f" | sans date : {len(articles) - len(dates)}")
-    print(f"    descriptions : {with_description}/{len(articles)} (longueur moyenne {average_length} caractères)")
-    print(f"    images : {sum(1 for a in articles if a.image_url)}/{len(articles)}")
-    print(f"    exemple : {articles[0].title[:100]}")
+    print(f"  ✓ HTTP {result.http_status} in {result.duration_ms} ms: {len(articles)} articles")
+    print(f"    latest: {max(dates) if dates else 'no date provided'}"
+          f" | undated: {len(articles) - len(dates)}")
+    print(f"    descriptions: {with_description}/{len(articles)} (avg length {average_length} chars)")
+    print(f"    images: {sum(1 for a in articles if a.image_url)}/{len(articles)}")
+    print(f"    sample: {articles[0].title[:100]}")
     if parsed.warning:
         print(f"    ! {parsed.warning}")
     if parsed.skipped:
-        print(f"    ! entrées ignorées : {parsed.skipped}")
+        print(f"    ! skipped entries: {parsed.skipped}")
     return True
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Teste des flux RSS sans écrire en base.")
-    parser.add_argument("--url", help="teste uniquement ce flux")
+    parser = argparse.ArgumentParser(description="Test RSS feeds without writing to the database.")
+    parser.add_argument("--url", help="test only this feed")
     arguments = parser.parse_args()
 
     settings = load_settings()
@@ -68,7 +68,7 @@ def main() -> int:
         targets = [(s["name"], s["feed_url"], s.get("language")) for s in load_sources()["sources"]]
 
     results = [check(client, name, url, language, max_articles) for name, url, language in targets]
-    print(f"\n{sum(results)}/{len(results)} flux exploitables.")
+    print(f"\n{sum(results)}/{len(results)} usable feeds.")
     return 0 if all(results) else 1
 
 

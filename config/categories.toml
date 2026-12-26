@@ -1,109 +1,109 @@
-# Thèmes fins attribués par l'IA. Chacun est relié à une rubrique DAILY (ou aucune).
-# Rubriques : world | physics_mathematics | scientific_breakthroughs | something_different
-# Règle de partage « climat » : politique/négociations/économie du climat => climate_policy
-# (WORLD) ; résultat de recherche sur le climat ou la Terre => earth_climate_science.
+# Fine-grained topics assigned by the AI. Each maps to a DAILY section (or none).
+# Sections: world | physics_mathematics | scientific_breakthroughs | something_different
+# "Climate" split rule: policy/negotiations/economics of climate => climate_policy
+# (WORLD); research findings on climate or Earth => earth_climate_science.
 
 [[categories]]
 key = "geopolitics_diplomacy"
-label = "Géopolitique et diplomatie"
+label = "Geopolitics & diplomacy"
 daily_section = "world"
 
 [[categories]]
 key = "international_politics"
-label = "Politique internationale"
+label = "International politics"
 daily_section = "world"
 
 [[categories]]
 key = "conflicts_defense"
-label = "Conflits et défense"
+label = "Conflicts & defense"
 daily_section = "world"
 
 [[categories]]
 key = "economy"
-label = "Économie"
+label = "Economy"
 daily_section = "world"
 
 [[categories]]
 key = "society"
-label = "Société"
+label = "Society"
 daily_section = "world"
 
 [[categories]]
 key = "technology"
-label = "Technologie"
+label = "Technology"
 daily_section = "world"
 
 [[categories]]
 key = "climate_policy"
-label = "Environnement et politique climatique"
+label = "Environment & climate policy"
 daily_section = "world"
 
 [[categories]]
 key = "quantum_physics"
-label = "Physique quantique"
+label = "Quantum physics"
 daily_section = "physics_mathematics"
 
 [[categories]]
 key = "particle_nuclear_physics"
-label = "Physique des particules et nucléaire"
+label = "Particle & nuclear physics"
 daily_section = "physics_mathematics"
 
 [[categories]]
 key = "astrophysics_cosmology"
-label = "Astrophysique et cosmologie"
+label = "Astrophysics & cosmology"
 daily_section = "physics_mathematics"
 
 [[categories]]
 key = "theoretical_physics"
-label = "Physique théorique et mathématique"
+label = "Theoretical & mathematical physics"
 daily_section = "physics_mathematics"
 
 [[categories]]
 key = "classical_physics"
-label = "Mécanique, électromagnétisme, thermodynamique"
+label = "Mechanics, electromagnetism, thermodynamics"
 daily_section = "physics_mathematics"
 
 [[categories]]
 key = "mathematics"
-label = "Mathématiques"
+label = "Mathematics"
 daily_section = "physics_mathematics"
 
 [[categories]]
 key = "life_sciences_medicine"
-label = "Biologie et médecine"
+label = "Biology & medicine"
 daily_section = "scientific_breakthroughs"
 
 [[categories]]
 key = "chemistry_materials"
-label = "Chimie et matériaux"
+label = "Chemistry & materials"
 daily_section = "scientific_breakthroughs"
 
 [[categories]]
 key = "earth_climate_science"
-label = "Géosciences et science du climat"
+label = "Earth & climate science"
 daily_section = "scientific_breakthroughs"
 
 [[categories]]
 key = "engineering"
-label = "Ingénierie"
+label = "Engineering"
 daily_section = "scientific_breakthroughs"
 
 [[categories]]
 key = "archaeology_history"
-label = "Archéologie et histoire"
+label = "Archaeology & history"
 daily_section = "something_different"
 
 [[categories]]
 key = "culture_curiosities"
-label = "Culture et découvertes insolites"
+label = "Culture & unusual discoveries"
 daily_section = "something_different"
 
 [[categories]]
 key = "natural_phenomena"
-label = "Phénomènes naturels"
+label = "Natural phenomena"
 daily_section = "something_different"
 
 [[categories]]
 key = "other"
-label = "Autre (hors centres d'intérêt)"
-# pas de rubrique DAILY
+label = "Other (outside interests)"
+# no DAILY section

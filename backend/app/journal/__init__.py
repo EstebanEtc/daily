@@ -1,1 +1,1 @@
-"""Génération du journal DAILY en HTML autonome sans JavaScript. Phase 5."""
+"""Standalone JavaScript-free HTML generation for DAILY issues. Phase 5."""

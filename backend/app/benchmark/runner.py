@@ -1,4 +1,4 @@
-"""Compatibilité : l'évaluateur du prototype (phase 2b) est devenu ``app.ai.evaluator`` (code de production)."""
+"""Compatibility shim: the prototype evaluator (phase 2b) moved to ``app.ai.evaluator`` (production code)."""
 from app.ai.evaluator import EvalRecord, evaluate_article
 
 __all__ = ["EvalRecord", "evaluate_article"]

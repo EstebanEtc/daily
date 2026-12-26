@@ -1,4 +1,4 @@
-"""Routes FEED : lecture des articles, filtres, recherche, état de lecture et favoris."""
+"""FEED routes: article listing, filters, search, read state, and favorites."""
 from __future__ import annotations
 
 import base64
@@ -33,11 +33,11 @@ _FTS_TOKEN = re.compile(r'(-?)"([^"]+)"|(-?)(\w+)', re.UNICODE)
 
 
 def fts_query(text: str) -> str | None:
-    """Convertit une saisie libre en requête FTS5 sûre.
+    """Convert free-text input into a safe FTS5 query.
 
-    Prend en charge les mots simples (le dernier mot positif en préfixe ``*``), les expressions exactes
-    entre guillemets (``"trou noir"``) et les exclusions (``-podcast``), tout en neutralisant la syntaxe
-    FTS5 brute. Retourne None si la saisie ne contient aucun terme positif exploitable.
+    Supports single words (last positive word matched as a prefix ``*``), exact quoted phrases
+    (``"black hole"``), and exclusions (``-podcast``), while neutralizing raw FTS5 syntax.
+    Returns None if the input contains no usable positive term.
     """
     positives: list[str] = []
     negatives: list[str] = []
@@ -84,15 +84,15 @@ def decode_cursor(cursor: str) -> tuple[str, int]:
             raise ValueError
         return sort_key, article_id
     except (binascii.Error, ValueError, TypeError, json.JSONDecodeError) as error:
-        raise HTTPException(422, "curseur invalide") from error
+        raise HTTPException(422, "invalid cursor") from error
 
 
 def to_iso(value: str) -> str:
-    """Normalise une date ISO-8601 (avec ou sans heure, avec ou sans fuseau) en UTC « …Z »."""
+    """Normalize an ISO-8601 timestamp (with/without time or timezone) to UTC "...Z"."""
     try:
         moment = datetime.fromisoformat(value.strip())
     except ValueError as error:
-        raise HTTPException(422, f"date invalide : {value!r}") from error
+        raise HTTPException(422, f"invalid date: {value!r}") from error
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=timezone.utc)
     return moment.astimezone(timezone.utc).strftime(ISO_FORMAT)
@@ -113,7 +113,7 @@ def _scope(source_id: int | None, folder_id: int | None) -> tuple[list[str], lis
     return clauses, params
 
 
-@router.get("/articles", response_model=ArticlePage, summary="Liste des articles (FEED)")
+@router.get("/articles", response_model=ArticlePage, summary="List articles (FEED)")
 def list_articles(
     db: DB,
     source_id: int | None = None,
@@ -121,15 +121,14 @@ def list_articles(
     unread: bool = False,
     favorites: bool = False,
     period: Literal["24h", "7d", "30d"] | None = None,
-    category: str | None = Query(None, max_length=60, description="Catégorie effective (IA ou décision manuelle)"),
-    status: Literal["relevant", "daily"] | None = Query(None, description="Filtre sur la sélection IA (pertinent ou DAILY)"),
-    q: str | None = Query(None, max_length=200, description="Recherche plein texte (titre, description)"),
-    include_duplicates: bool = Query(False, description="Afficher aussi les anciens articles d'un même sujet"),
+    category: str | None = Query(None, max_length=60, description="Effective category (AI or manual override)"),
+    status: Literal["relevant", "daily"] | None = Query(None, description="Filter by AI selection (relevant or DAILY)"),
+    q: str | None = Query(None, max_length=200, description="Full-text search (title, description)"),
+    include_duplicates: bool = Query(False, description="Also show older articles on the same topic"),
     limit: int = Query(50, ge=1, le=100),
     cursor: str | None = None,
 ) -> dict:
-    """Du plus récent au plus ancien. Pagination par curseur : une page ne répète ni ne saute d'article,
-    même si de nouveaux articles arrivent entre deux requêtes."""
+    """Newest first. Cursor pagination: pages never repeat or skip articles, even if new ones arrive in between."""
     clauses, params = _scope(source_id, folder_id)
     if not include_duplicates:
         clauses.append("a.id IN (SELECT article_id FROM v_article_representative)")
@@ -171,10 +170,10 @@ def list_articles(
     return {"items": hydrate_articles(db, page), "next_cursor": next_cursor}
 
 
-@router.post("/articles/mark-read", response_model=MarkReadResult, summary="Tout marquer comme lu")
+@router.post("/articles/mark-read", response_model=MarkReadResult, summary="Mark all as read")
 def mark_read(body: MarkReadRequest, db: DB) -> dict:
-    """Marque comme lus TOUS les articles du périmètre (doublons masqués compris, pour qu'ils ne
-    reviennent pas comme non lus). Un périmètre est obligatoire ; ``all: true`` pour tout marquer."""
+    """Marks ALL articles in the scope as read (including hidden duplicates so they do not reappear unread).
+    A scope is required; pass ``all: true`` to mark everything."""
     clauses, params = _scope(body.source_id, body.folder_id)
     if body.older_than:
         clauses.append(f"{SORT_KEY} < ?")
@@ -190,14 +189,14 @@ def mark_read(body: MarkReadRequest, db: DB) -> dict:
     return {"updated": cursor.rowcount}
 
 
-@router.get("/articles/{article_id}", response_model=ArticleDetail, summary="Un article, avec ses doublons de sujet")
+@router.get("/articles/{article_id}", response_model=ArticleDetail, summary="Single article with topic duplicates")
 def get_article(article_id: int, db: DB) -> dict:
     row = db.execute(
         f"SELECT {_ARTICLE_COLUMNS} FROM articles a LEFT JOIN article_state s ON s.article_id = a.id WHERE a.id = ?",
         (article_id,),
     ).fetchone()
     if row is None:
-        raise HTTPException(404, "article introuvable")
+        raise HTTPException(404, "article not found")
     article = hydrate_articles(db, [row])[0]
     duplicates = []
     if row["cluster_id"] is not None:
@@ -215,10 +214,10 @@ def get_article(article_id: int, db: DB) -> dict:
     return {**article, "duplicates": duplicates, "evaluation": article_evaluation(db, article_id)}
 
 
-@router.patch("/articles/{article_id}/state", response_model=ArticleState, summary="Lu / non lu, favori")
+@router.patch("/articles/{article_id}/state", response_model=ArticleState, summary="Read / unread, favorite")
 def patch_state(article_id: int, body: ArticleStatePatch, db: DB) -> dict:
     if db.execute("SELECT 1 FROM articles WHERE id = ?", (article_id,)).fetchone() is None:
-        raise HTTPException(404, "article introuvable")
+        raise HTTPException(404, "article not found")
     current = db.execute("SELECT * FROM article_state WHERE article_id = ?", (article_id,)).fetchone()
     was_read, was_favorite = (bool(current["is_read"]), bool(current["is_favorite"])) if current else (False, False)
     read_at = current["read_at"] if current else None
@@ -240,9 +239,9 @@ def patch_state(article_id: int, body: ArticleStatePatch, db: DB) -> dict:
     return {"is_read": is_read, "is_favorite": is_favorite}
 
 
-@router.get("/counts", response_model=Counts, summary="Compteurs de non lus (barre latérale)")
+@router.get("/counts", response_model=Counts, summary="Unread counters (sidebar)")
 def counts(db: DB) -> dict:
-    """Non lus parmi les articles affichés par défaut (doublons masqués), et nombre de favoris."""
+    """Unread counts among default visible articles (duplicates hidden), plus favorites count."""
     return {
         "total_unread": total_unread(db),
         "favorites": favorites_count(db),

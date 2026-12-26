@@ -4,7 +4,7 @@ import type { CategoryCount, DiscoverDay, DiscoverItem } from "../api/types";
 import { discoverKey, type Route } from "../lib/route";
 import { usePagedArticles } from "./usePagedArticles";
 
-/** Liste paginée DISCOVER + compteurs par thème et historique par jour. */
+/** Paginated DISCOVER list + topic counts and selection history by day. */
 export function useDiscover(route: Route, version: number, pageSize = 50) {
   const enabled = route.page === "discover";
   const filter = discoverKey(route);

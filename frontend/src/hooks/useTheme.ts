@@ -9,12 +9,12 @@ function initialTheme(): Theme {
     const saved = window.localStorage.getItem(STORAGE_KEY);
     if (saved === "light" || saved === "dark") return saved;
   } catch {
-    /* stockage indisponible */
+    /* storage unavailable */
   }
   return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
-/** Gère le thème clair / obscur, persisté dans localStorage et appliqué sur <html>. */
+/** Manages the light / dark theme, persisted in localStorage and applied on <html>. */
 export function useTheme() {
   const [theme, setThemeState] = useState<Theme>(initialTheme);
 

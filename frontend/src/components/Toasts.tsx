@@ -6,7 +6,7 @@ export function Toasts({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id:
       {toasts.map((toast) => (
         <div key={toast.id} className="toast" data-kind={toast.kind} role={toast.kind === "error" ? "alert" : "status"}>
           <span>{toast.message}</span>
-          <button type="button" aria-label="Fermer la notification" onClick={() => onDismiss(toast.id)}>×</button>
+          <button type="button" aria-label="Dismiss notification" onClick={() => onDismiss(toast.id)}>×</button>
         </div>
       ))}
     </div>

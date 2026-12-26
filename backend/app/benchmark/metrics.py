@@ -1,4 +1,4 @@
-"""Mesures simples : matrice de confusion, balayage de seuils, statistiques de temps."""
+"""Simple metrics: confusion matrix, threshold sweep, timing statistics."""
 from __future__ import annotations
 
 import math
@@ -30,7 +30,7 @@ class Confusion:
 
 def confusion(gold: list[bool], predicted: list[bool]) -> Confusion:
     if len(gold) != len(predicted):
-        raise ValueError("listes de longueurs différentes")
+        raise ValueError("lists have different lengths")
     pairs = list(zip(gold, predicted))
     return Confusion(
         tp=sum(1 for g, p in pairs if g and p),
@@ -41,14 +41,14 @@ def confusion(gold: list[bool], predicted: list[bool]) -> Confusion:
 
 
 def auc(gold: list[bool], scores: list[int]) -> float | None:
-    """Probabilité qu'un article « positif » reçoive un score supérieur à un article « négatif ».
+    """Probability that a "positive" article receives a higher score than a "negative" article.
 
-    50 % = hasard, 100 % = classement parfait. Les égalités comptent pour une demi-victoire. Contrairement
-    au F1, cette mesure ne dépend ni du seuil ni de la proportion d'articles positifs : elle juge uniquement
-    la capacité du modèle à CLASSER. Retourne None s'il manque des positifs ou des négatifs.
+    50% = random, 100% = perfect ranking. Ties count as half a win. Unlike F1, this metric depends
+    neither on the threshold nor on the positive rate: it measures only the model's ability to RANK.
+    Returns None if positives or negatives are missing.
     """
     if len(gold) != len(scores):
-        raise ValueError("listes de longueurs différentes")
+        raise ValueError("lists have different lengths")
     positives = [score for score, label in zip(scores, gold) if label]
     negatives = [score for score, label in zip(scores, gold) if not label]
     if not positives or not negatives:
@@ -58,7 +58,7 @@ def auc(gold: list[bool], scores: list[int]) -> float | None:
 
 
 def best_threshold(gold: list[bool], scores: list[int], max_score: int) -> tuple[int, Confusion]:
-    """Seuil (score >= seuil) qui maximise le F1 ; à égalité, le plus exigeant. Sert à CALIBRER, pas à noter."""
+    """Threshold (score >= threshold) that maximizes F1; ties break to the stricter one. Used for CALIBRATION, not scoring."""
     best: tuple[float, int, Confusion] | None = None
     for threshold in range(1, max_score + 1):
         result = confusion(gold, [score >= threshold for score in scores])
@@ -70,9 +70,9 @@ def best_threshold(gold: list[bool], scores: list[int], max_score: int) -> tuple
 
 
 def percentile(values: list[float], fraction: float) -> float:
-    """Rang le plus proche (ex. fraction=0.95 pour le 95e centile)."""
+    """Nearest rank (e.g. fraction=0.95 for the 95th percentile)."""
     if not values:
-        raise ValueError("aucune valeur")
+        raise ValueError("no values")
     ordered = sorted(values)
     return ordered[max(0, math.ceil(fraction * len(ordered)) - 1)]
 

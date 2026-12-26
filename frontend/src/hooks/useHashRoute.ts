@@ -3,7 +3,7 @@ import { parseHash, toHash, type Route } from "../lib/route";
 
 type Update = Route | ((current: Route) => Route);
 
-/** Route courante, lue dans l'adresse (#/feed?...) ; ``navigate`` met l'adresse à jour. */
+/** Current route, read from the URL hash (#/feed?...); ``navigate`` updates the hash. */
 export function useHashRoute(): [Route, (next: Update, options?: { replace?: boolean }) => void] {
   const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash));
 
@@ -17,7 +17,7 @@ export function useHashRoute(): [Route, (next: Update, options?: { replace?: boo
     const target = typeof next === "function" ? next(parseHash(window.location.hash)) : next;
     const hash = toHash(target);
     if (hash === window.location.hash) return;
-    if (options?.replace) window.history.replaceState(null, "", hash);  // pas d'entrée d'historique (saisie de recherche)
+    if (options?.replace) window.history.replaceState(null, "", hash);  // no history entry (search input)
     else window.location.hash = hash;
     setRoute(parseHash(hash));
   }, []);

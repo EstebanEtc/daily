@@ -1,9 +1,9 @@
-"""Requêtes SQL partagées par plusieurs routes."""
+"""SQL queries shared by multiple routes."""
 from __future__ import annotations
 
 import sqlite3
 
-# Date de référence d'un article : parution, ou à défaut première vue.
+# Reference timestamp of an article: publication date, falling back to first seen.
 SORT_KEY = "COALESCE(a.published_at, a.first_seen_at)"
 
 _UNREAD_REPRESENTATIVE = (
@@ -43,7 +43,7 @@ def favorites_count(connection: sqlite3.Connection) -> int:
 
 
 def sources_of(connection: sqlite3.Connection, article_ids: list[int]) -> dict[int, list[dict]]:
-    """Sources qui ont publié chacun des articles."""
+    """Sources that published each article."""
     if not article_ids:
         return {}
     marks = ",".join("?" for _ in article_ids)
@@ -59,7 +59,7 @@ def sources_of(connection: sqlite3.Connection, article_ids: list[int]) -> dict[i
 
 
 def hydrate_articles(connection: sqlite3.Connection, rows: list[sqlite3.Row]) -> list[dict]:
-    """Complète des lignes d'articles avec leurs sources et le nombre de doublons de sujet."""
+    """Enrich article rows with their sources and topic duplicate count."""
     ids = [row["id"] for row in rows]
     sources = sources_of(connection, ids)
     cluster_ids = sorted({row["cluster_id"] for row in rows if row["cluster_id"] is not None})
@@ -88,7 +88,7 @@ def hydrate_articles(connection: sqlite3.Connection, rows: list[sqlite3.Row]) ->
 
 
 def article_evaluation(connection: sqlite3.Connection, article_id: int) -> dict:
-    """Décision effective d'un article (manuelle > IA), avec le détail de l'IA, de la décision manuelle et du préfiltre."""
+    """Effective decision for an article (manual > AI), with details of AI, override, and prefilter."""
     effective = connection.execute(
         """SELECT v.relevant, v.daily, v.category_key, c.label AS category_label, c.daily_section
            FROM v_article_effective v LEFT JOIN categories c ON c.key = v.category_key WHERE v.article_id = ?""",

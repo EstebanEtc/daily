@@ -1,9 +1,8 @@
-"""Migrations SQL minimalistes.
+"""Minimalist SQL migrations.
 
-Les fichiers ``migrations/NNNN_nom.sql`` sont appliqués dans l'ordre. La version
-courante est stockée dans ``PRAGMA user_version`` (pas de table supplémentaire).
-Pour modifier le schéma plus tard : ajouter un NOUVEAU fichier, ne jamais éditer
-une migration déjà appliquée.
+Files ``migrations/NNNN_name.sql`` are applied in order. The current schema version
+is stored in ``PRAGMA user_version`` (no extra table). To change the schema later,
+add a NEW file — never edit an already-applied migration.
 """
 from __future__ import annotations
 
@@ -29,13 +28,13 @@ def current_version(connection: sqlite3.Connection) -> int:
 
 
 def migrate(connection: sqlite3.Connection, directory: Path = MIGRATIONS_DIR) -> int:
-    """Applique les migrations manquantes. Retourne la version finale du schéma."""
+    """Apply any missing migrations. Returns the final schema version."""
     version = current_version(connection)
     for number, path in _available_migrations(directory):
         if number <= version:
             continue
-        # Une migration = une transaction : en cas d'erreur, rien n'est appliqué
-        # (le DDL de SQLite est transactionnel) et la version reste inchangée.
+        # One migration = one transaction: on error, nothing is applied
+        # (SQLite DDL is transactional) and user_version remains unchanged.
         script = path.read_text(encoding="utf-8")
         try:
             connection.executescript(

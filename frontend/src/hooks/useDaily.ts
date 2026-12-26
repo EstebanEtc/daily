@@ -3,7 +3,7 @@ import { api } from "../api/client";
 import type { DailyExportResult, DailyGenerateResult, DailyIssueDetail, DailyIssueItemOut, DailyIssueSummary } from "../api/types";
 import { errorMessage } from "../lib/errors";
 
-/** Données de l'espace DAILY : liste des numéros archivés, numéro affiché et génération. */
+/** DAILY view data: list of archived issues, currently displayed issue, and generation. */
 export function useDaily(enabled: boolean, requestedIssueId?: number) {
   const [issues, setIssues] = useState<DailyIssueSummary[]>([]);
   const [issue, setIssue] = useState<DailyIssueDetail | null>(null);

@@ -27,11 +27,11 @@ export function ArticleList(props: ArticleListProps) {
     return (
       <div className="list-state" role="alert">
         <p>{error}</p>
-        <button type="button" onClick={onRetry}>Réessayer</button>
+        <button type="button" onClick={onRetry}>Retry</button>
       </div>
     );
   }
-  if (status === "loading") return <div className="list-state" role="status">Chargement…</div>;
+  if (status === "loading") return <div className="list-state" role="status">Loading…</div>;
   if (items.length === 0) return <div className="list-state">{emptyMessage}</div>;
 
   return (
@@ -51,17 +51,17 @@ export function ArticleList(props: ArticleListProps) {
                 onClick={() => onSelect(article.id)}
               >
                 <span className="item-title">
-                  {!article.is_read && <span className="dot" role="img" aria-label="non lu" />}
-                  {/* Espaces explicites : le nom accessible du bouton (« non lu Titre Source · date ») ne doit pas être collé. */}
+                  {!article.is_read && <span className="dot" role="img" aria-label="unread" />}
+                  {/* Explicit spaces so the button's accessible name ("unread Title Source · date") doesn't run together. */}
                   {" "}{article.title}
                 </span>{" "}
                 <span className="item-meta">
                   {sourceLabel(article.sources)} · {formatRelative(article.published_at ?? article.first_seen_at)}
-                  {article.is_favorite && <span className="star" role="img" aria-label="favori"> ★</span>}
+                  {article.is_favorite && <span className="star" role="img" aria-label="favorite"> ★</span>}
                   {categoryLabel && <span className="tag"> · {categoryLabel}</span>}
-                  {hasOverride && <span className="tag override"> · Manuel</span>}
+                  {hasOverride && <span className="tag override"> · Manual</span>}
                   {article.duplicates_count > 0 && (
-                    <span className="dups"> · {plural(article.duplicates_count, "article similaire", "articles similaires")}</span>
+                    <span className="dups"> · {plural(article.duplicates_count, "similar article", "similar articles")}</span>
                   )}
                 </span>
               </button>
@@ -73,7 +73,7 @@ export function ArticleList(props: ArticleListProps) {
         <div className="more">
           {moreError && <p role="alert">{moreError}</p>}
           <button type="button" onClick={onLoadMore} disabled={loadingMore}>
-            {loadingMore ? "Chargement…" : "Charger plus"}
+            {loadingMore ? "Loading…" : "Load more"}
           </button>
         </div>
       )}

@@ -1,20 +1,20 @@
--- 0003_evaluation.sql : évaluation incrémentale par l'IA (phase 4)
+-- 0003_evaluation.sql: incremental AI evaluation (phase 4)
 
--- Empreinte du texte évalué (titre + description envoyés au modèle) : si la source corrige l'article, l'empreinte
--- change et l'évaluation devient périmée.
+-- Hash of the evaluated text (title + description sent to the model): if the source corrects the article,
+-- the hash changes and the evaluation becomes stale.
 ALTER TABLE ai_evaluations ADD COLUMN input_hash TEXT;
 CREATE INDEX idx_evaluations_article_status ON ai_evaluations(article_id, status);
 
--- Suivi d'une évaluation : nombre d'articles à traiter (dénominateur de la progression) et remarque non fatale
--- (par ex. « évaluation ignorée : Ollama injoignable » après une collecte réussie).
+-- Evaluation tracking: number of articles to process (progress denominator) and non-fatal note
+-- (e.g. "evaluation skipped: Ollama unreachable" after a successful collection).
 ALTER TABLE pipeline_runs ADD COLUMN articles_to_evaluate INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE pipeline_runs ADD COLUMN note TEXT;
 
--- Valeurs effectives, version 2. Règles :
---   * une décision manuelle prime toujours sur l'IA ;
---   * « pas pertinent » (manuel) retire aussi l'article de DAILY, sauf décision manuelle explicite de DAILY ;
---   * un article de DAILY est toujours pertinent.
--- Colonnes ajoutées : evaluated_at, override_updated_at (historique des sélections).
+-- Effective values, version 2. Rules:
+--   * a manual override always beats the AI;
+--   * "not relevant" (manual) also removes the article from DAILY, unless explicitly forced into DAILY;
+--   * a DAILY article is always relevant.
+-- Added columns: evaluated_at, override_updated_at (selection history).
 DROP VIEW v_article_effective;
 CREATE VIEW v_article_effective AS
 SELECT

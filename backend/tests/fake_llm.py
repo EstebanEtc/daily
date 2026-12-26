@@ -1,4 +1,4 @@
-"""Faux fournisseur de modèle pour les tests : déterministe, avec pannes programmables, sans Ollama ni réseau."""
+"""Fake model provider for tests: deterministic, with programmable failures, no Ollama or network."""
 from __future__ import annotations
 
 import json
@@ -11,15 +11,15 @@ from app.ai.provider import ProviderStatus
 
 
 def default_responder(title: str, call_index: int) -> dict:
-    """Notes selon des mots du titre : « quantique » = très pertinent ; « majeur » = pertinent ET important."""
+    """Scores based on title keywords: "quantum" = very relevant; "major" = relevant AND important."""
     lowered = title.lower()
-    if "majeur" in lowered:
+    if "major" in lowered:
         relevance, importance, category = 9, 9, "geopolitics_diplomacy"
-    elif "quantique" in lowered:
+    elif "quantum" in lowered:
         relevance, importance, category = 9, 4, "quantum_physics"
     else:
         relevance, importance, category = 2, 1, "other"
-    return {"category": category, "reason": "Raison simulée.", "relevance_score": relevance,
+    return {"category": category, "reason": "Simulated reason.", "relevance_score": relevance,
             "importance_score": importance, "relevant": relevance >= 6, "daily": importance >= 8}
 
 
@@ -29,16 +29,16 @@ class FakeProvider:
     def __init__(self, responder: Callable[[str, int], dict | str | Exception] = default_responder, reachable: bool = True, installed: bool = True):
         self.responder = responder
         self.reachable, self.installed = reachable, installed
-        self.titles: list[str] = []          # un élément par appel au modèle (essais compris)
+        self.titles: list[str] = []          # one entry per model call (including retries)
         self.messages: list[list[dict]] = []
 
     def status(self) -> ProviderStatus:
         if not self.reachable:
-            return ProviderStatus(False, self.model, False, "Ollama injoignable sur http://127.0.0.1:11434 (ConnectError)")
-        return ProviderStatus(True, self.model, self.installed, None if self.installed else f"modèle absent : ollama pull {self.model}")
+            return ProviderStatus(False, self.model, False, "Ollama unreachable at http://127.0.0.1:11434 (ConnectError)")
+        return ProviderStatus(True, self.model, self.installed, None if self.installed else f"missing model: ollama pull {self.model}")
 
     def chat_json(self, messages: list[dict], schema: dict) -> ChatResult:
-        match = re.search(r"^Titre : (.*)$", messages[1]["content"], re.M)
+        match = re.search(r"^Title: (.*)$", messages[1]["content"], re.M)
         title = match.group(1) if match else "?"
         self.titles.append(title)
         self.messages.append(messages)
@@ -53,4 +53,4 @@ class FakeProvider:
 
 
 def down(_title: str, _index: int) -> Exception:
-    return LLMError("Ollama injoignable")
+    return LLMError("Ollama unreachable")

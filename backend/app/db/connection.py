@@ -1,4 +1,4 @@
-"""Connexion SQLite avec les réglages recommandés pour DAILY."""
+"""SQLite connection helper with the recommended settings for DAILY."""
 from __future__ import annotations
 
 import sqlite3
@@ -6,14 +6,15 @@ from pathlib import Path
 
 
 def connect(db_path: Path | str, check_same_thread: bool = True) -> sqlite3.Connection:
-    """Ouvre une connexion SQLite.
+    """Open a SQLite connection.
 
-    - WAL : lectures (interface) et écritures (pipeline) simultanées sans blocage.
-    - foreign_keys : SQLite ne vérifie pas les clés étrangères sans cette option.
-    - busy_timeout : attend 5 s au lieu d'échouer si la base est momentanément verrouillée.
-    - row_factory : accès aux colonnes par nom.
-    - check_same_thread=False : pour l'API, où FastAPI peut exécuter la dépendance et la route dans des threads
-      différents. Chaque connexion n'est utilisée que par UNE requête à la fois : jamais partagée entre requêtes.
+    - WAL: concurrent reads (UI) and writes (pipeline) without blocking.
+    - foreign_keys: SQLite does not enforce foreign keys without this pragma.
+    - busy_timeout: wait 5 s instead of failing if the database is briefly locked.
+    - row_factory: access columns by name.
+    - check_same_thread=False: for the API, where FastAPI may run the dependency and route
+      handler in different threads. Each connection is only used by ONE request at a time
+      and never shared across requests.
     """
     if str(db_path) != ":memory:":
         Path(db_path).parent.mkdir(parents=True, exist_ok=True)

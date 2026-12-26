@@ -1,4 +1,4 @@
-"""Routes des sources RSS : liste, aperçu avant ajout, ajout, modification, archivage."""
+"""RSS source routes: list, preview before adding, create, update, archive."""
 from __future__ import annotations
 
 import sqlite3
@@ -34,25 +34,25 @@ def _row_to_out(row: sqlite3.Row, unread: dict[int, int]) -> dict:
 def _get(db: sqlite3.Connection, source_id: int) -> dict:
     row = db.execute(f"{_SELECT} WHERE s.id = ?", (source_id,)).fetchone()
     if row is None:
-        raise HTTPException(404, "source introuvable")
+        raise HTTPException(404, "source not found")
     return _row_to_out(row, unread_by_source(db))
 
 
 def _validate_http_url(url: str, *, allow_private: bool = False) -> str:
     parts = urlsplit(url)
     if parts.scheme.lower() not in ("http", "https") or not parts.hostname:
-        raise HTTPException(422, "l'adresse doit commencer par http:// ou https://")
+        raise HTTPException(422, "URL must start with http:// or https://")
     if not allow_private and not is_public_url(url):
-        raise HTTPException(422, "l'adresse doit être une URL http(s) publique")
+        raise HTTPException(422, "URL must be a public http(s) URL")
     return url
 
 
 def _require_folder(db: sqlite3.Connection, folder_id: int | None) -> None:
     if folder_id is not None and db.execute("SELECT 1 FROM folders WHERE id = ?", (folder_id,)).fetchone() is None:
-        raise HTTPException(422, f"dossier {folder_id} introuvable")
+        raise HTTPException(422, f"folder {folder_id} not found")
 
 
-@router.get("", response_model=list[SourceOut], summary="Liste des sources")
+@router.get("", response_model=list[SourceOut], summary="List sources")
 def list_sources(db: DB, include_archived: bool = False) -> list[dict]:
     where = "" if include_archived else "WHERE s.archived_at IS NULL"
     unread = unread_by_source(db)
@@ -63,13 +63,13 @@ def list_sources(db: DB, include_archived: bool = False) -> list[dict]:
 def _load_feed(
     client: httpx.Client, url: str, max_articles: int, *, allow_private: bool = False
 ) -> tuple[str, str | None, ParsedFeed]:
-    """Télécharge et analyse ``url``. Si c'est une page web qui annonce un flux, utilise ce flux.
+    """Download and parse ``url``. If it is a web page advertising a feed, use that feed.
 
-    Retourne ``(adresse du flux, page d'origine si découvert, flux analysé)``.
+    Returns ``(feed_url, origin_page_if_discovered, parsed_feed)``.
     """
     result = fetch_feed(client, url, max_retries=1, backoff_seconds=1, allow_private_urls=allow_private)
     if result.status != "ok":
-        raise HTTPException(502, f"adresse inaccessible : {result.error}")
+        raise HTTPException(502, f"unreachable URL: {result.error}")
     try:
         return url, None, parse_feed(result.content, None, max_articles)
     except FeedParseError as error:
@@ -81,13 +81,13 @@ def _load_feed(
                     return candidate, url, parse_feed(found.content, None, max_articles)
                 except FeedParseError:
                     continue
-        hint = "" if candidates else " (aucun flux annoncé par cette page)"
-        raise HTTPException(422, f"ce n'est pas un flux RSS/Atom : {error}{hint}") from error
+        hint = "" if candidates else " (no feed advertised by this page)"
+        raise HTTPException(422, f"not a valid RSS/Atom feed: {error}{hint}") from error
 
 
-@router.post("/preview", response_model=PreviewOut, summary="Aperçu d'un flux avant de l'ajouter (n'écrit rien)")
+@router.post("/preview", response_model=PreviewOut, summary="Preview a feed before adding it (read-only)")
 def preview(body: PreviewRequest, request: Request, db: DB) -> dict:
-    """Accepte l'adresse d'un flux, ou celle d'un site : l'adresse du flux est alors recherchée dans la page."""
+    """Accepts a feed URL or a website URL: if a webpage, the feed URL is auto-discovered from the page."""
     collector_cfg = request.app.state.settings["collector"]
     allow_private = bool(collector_cfg.get("allow_private_urls", False))
     url = _validate_http_url(body.url, allow_private=allow_private)
@@ -115,7 +115,7 @@ def preview(body: PreviewRequest, request: Request, db: DB) -> dict:
     }
 
 
-@router.post("", response_model=SourceOut, status_code=201, summary="Ajouter une source")
+@router.post("", response_model=SourceOut, status_code=201, summary="Add a source")
 def create_source(body: SourceCreate, request: Request, db: DB) -> dict:
     allow_private = bool(request.app.state.settings["collector"].get("allow_private_urls", False))
     _validate_http_url(body.feed_url, allow_private=allow_private)
@@ -130,7 +130,7 @@ def create_source(body: SourceCreate, request: Request, db: DB) -> dict:
         raise HTTPException(
             409,
             detail={
-                "message": "cette source existe déjà" + (" (archivée : restaurez-la)" if existing["archived_at"] else ""),
+                "message": "this source already exists" + (" (archived: restore it)" if existing["archived_at"] else ""),
                 "existing_source_id": existing["id"],
                 "archived": existing["archived_at"] is not None,
             },
@@ -139,9 +139,9 @@ def create_source(body: SourceCreate, request: Request, db: DB) -> dict:
     return _get(db, source_id)
 
 
-@router.patch("/{source_id}", response_model=SourceOut, summary="Modifier une source")
+@router.patch("/{source_id}", response_model=SourceOut, summary="Update a source")
 def patch_source(source_id: int, body: SourcePatch, db: DB) -> dict:
-    _get(db, source_id)  # 404 si absente
+    _get(db, source_id)  # 404 if missing
     changes = body.model_fields_set
     updates: dict[str, object] = {}
     if "name" in changes and body.name is not None:
@@ -162,7 +162,7 @@ def patch_source(source_id: int, body: SourcePatch, db: DB) -> dict:
     return _get(db, source_id)
 
 
-@router.delete("/{source_id}", status_code=204, summary="« Supprimer » = archiver (aucun article n'est supprimé)")
+@router.delete("/{source_id}", status_code=204, summary='"Delete" = archive (no articles are deleted)')
 def archive_source(source_id: int, db: DB) -> Response:
     _get(db, source_id)
     db.execute(

@@ -23,50 +23,50 @@ export function FilterBar({
         type="search"
         value={searchText}
         onChange={(event) => onSearchText(event.target.value)}
-        placeholder='Rechercher… (ex. "trou noir" -podcast)'
-        aria-label="Rechercher dans les articles"
+        placeholder='Search… (e.g. "black hole" -podcast)'
+        aria-label="Search articles"
       />
       <div className="filter-row">
         <button type="button" className="chip" aria-pressed={route.unread} onClick={() => onChange({ unread: !route.unread })}>
-          Non lus
+          Unread
         </button>
         <button type="button" className="chip" aria-pressed={route.favorites} onClick={() => onChange({ favorites: !route.favorites })}>
-          Favoris
+          Favorites
         </button>
         <select
-          aria-label="Période"
+          aria-label="Period"
           value={route.period ?? ""}
           onChange={(event) => onChange({ period: (event.target.value || undefined) as Period | undefined })}
         >
-          <option value="">Toute période</option>
-          <option value="24h">24 heures</option>
-          <option value="7d">7 jours</option>
-          <option value="30d">30 jours</option>
+          <option value="">All time</option>
+          <option value="24h">Today</option>
+          <option value="7d">7 days</option>
+          <option value="30d">30 days</option>
         </select>
         {categories.length > 0 && (
           <select
-            aria-label="Catégorie"
+            aria-label="Category"
             value={route.category ?? ""}
             onChange={(event) => onChange({ category: event.target.value || undefined })}
           >
-            <option value="">Toutes catégories</option>
+            <option value="">All categories</option>
             {categories.map((category) => (
               <option key={category.key} value={category.key}>{category.label}</option>
             ))}
           </select>
         )}
         <select
-          aria-label="Sélection IA"
+          aria-label="AI status"
           value={route.status ?? ""}
           onChange={(event) => onChange({ status: (event.target.value || undefined) as FeedStatus | undefined })}
         >
-          <option value="">Toute sélection</option>
-          <option value="relevant">Pertinent (DISCOVER)</option>
-          <option value="daily">Important (DAILY)</option>
+          <option value="">All articles</option>
+          <option value="relevant">DISCOVER (relevant)</option>
+          <option value="daily">DAILY (briefing)</option>
         </select>
         <label className="check">
           <input type="checkbox" checked={route.duplicates} onChange={(event) => onChange({ duplicates: event.target.checked })} />
-          Afficher les doublons
+          Show duplicates
         </label>
         <button type="button" className="link-button" onClick={onMarkAllRead}>
           {markAllLabel}

@@ -1,4 +1,4 @@
-"""L'interface (TypeScript) et l'API (Python) doivent rester d'accord : ce test échoue dès qu'ils divergent."""
+"""The UI (TypeScript) and the API (Python) must stay in sync: this test fails whenever they drift."""
 import inspect
 import re
 from pathlib import Path
@@ -36,8 +36,8 @@ PYDANTIC_MODELS = {
 @pytest.mark.parametrize("name", sorted(PYDANTIC_MODELS))
 def test_every_api_model_has_an_identical_typescript_interface(name):
     interfaces = ts_interfaces()
-    assert name in interfaces, f"types.ts ne déclare pas l'interface {name}"
-    assert ts_fields(name, interfaces) == set(PYDANTIC_MODELS[name].model_fields), f"champs différents pour {name}"
+    assert name in interfaces, f"types.ts does not declare interface {name}"
+    assert ts_fields(name, interfaces) == set(PYDANTIC_MODELS[name].model_fields), f"fields differ for {name}"
 
 
 def test_no_orphan_typescript_interface():
@@ -54,14 +54,14 @@ def test_every_endpoint_called_by_the_client_exists_with_the_same_method(tmp_pat
         spec = client.get("/openapi.json").json()["paths"]
     api = {(re.sub(r"\{[^}]+\}", "{}", path), method.upper()) for path, methods in spec.items() for method in methods}
 
-    # Chemin = segments de mots ou paramètres ${nom} ; s'arrête avant un éventuel « ?... » ou une condition ${a ? b : c}.
+    # Path = word segments or ${name} params; stops before any "?..." or ${a ? b : c} conditional.
     segment = r"(?:[\w-]+|\$\{\w+\})"
     calls = re.findall(rf'request<[^>]*>\(\s*"(GET|POST|PUT|PATCH|DELETE)",\s*[`"](/api/{segment}(?:/{segment})*)', CLIENT)
     assert len(calls) >= 25
     for method, path in calls:
-        assert (re.sub(r"\$\{[^}]+\}", "{}", path), method) in api, f"{method} {path} n'existe pas dans l'API"
-    assert ("/api/articles", "GET") in api and "articlesPath" in CLIENT          # route construite dynamiquement
+        assert (re.sub(r"\$\{[^}]+\}", "{}", path), method) in api, f"{method} {path} does not exist in the API"
+    assert ("/api/articles", "GET") in api and "articlesPath" in CLIENT          # dynamically constructed route
     called = {(re.sub(r"\$\{[^}]+\}", "{}", path), method) for method, path in calls} | {("/api/articles", "GET")}
     assert api - called == set() or {p for p, _ in api - called} <= {"/api/runs/latest", "/api/daily/issues/{}/html"}, (
-        f"routes non utilisées : {api - called}"
+        f"unused routes: {api - called}"
     )

@@ -1,1 +1,1 @@
-"""Interface LLMProvider et implémentation Ollama. Phase 4."""
+"""LLMProvider interface and Ollama implementation. Phase 4."""

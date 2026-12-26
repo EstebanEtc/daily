@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Compare des modèles Ollama sur vos articles étiquetés (voir scripts/label_articles.py).
+"""Compare Ollama models on your labelled articles (see scripts/label_articles.py).
 
-Aucune écriture en base : les résultats vont dans data/benchmark/.
+No database writes: results are saved in data/benchmark/.
 
-Usage (environnement virtuel actif, application Ollama lancée) :
+Usage (virtual environment active, Ollama app running):
     python scripts/benchmark_ollama.py --model qwen2.5:7b
-    python scripts/benchmark_ollama.py --model qwen2.5:7b --scale 3     # scores sur 4 niveaux (0 à 3)
-    python scripts/benchmark_ollama.py --model qwen3:8b --limit 10      # essai rapide
-    python scripts/benchmark_ollama.py --compare                        # tableau des passages déjà faits
-    python scripts/benchmark_ollama.py --rescore                        # recalcule tout avec vos étiquettes actuelles
-                                                                        # (sans réinterroger les modèles)
+    python scripts/benchmark_ollama.py --model qwen2.5:7b --scale 3     # 4-level scores (0 to 3)
+    python scripts/benchmark_ollama.py --model qwen3:8b --limit 10      # quick test
+    python scripts/benchmark_ollama.py --compare                        # table of completed runs
+    python scripts/benchmark_ollama.py --rescore                        # recompute all with current labels
+                                                                        # (without re-querying the models)
 """
 import argparse
 import json
@@ -44,10 +44,10 @@ def write_outputs(tag: str, summary: dict, markdown: str) -> None:
 
 
 def rescore_all(settings: dict, labels: dict) -> int:
-    """Recalcule résumés et rapports à partir des évaluations enregistrées et des étiquettes ACTUELLES."""
+    """Recompute summaries and reports from saved evaluations and CURRENT labels."""
     files = sorted(BENCH_DIR.glob("records_*.json"))
     if not files:
-        print("Aucune évaluation enregistrée : relancez le benchmark (les anciens passages n'avaient pas été sauvegardés).")
+        print("No saved evaluations found: rerun the benchmark (older runs were not saved).")
         return 1
     connection = connect(resolve_path(settings["paths"]["database"]))
     traps_by_id = {trap["id"]: trap for trap in TRAPS}
@@ -59,7 +59,7 @@ def rescore_all(settings: dict, labels: dict) -> int:
         summary = build_summary(data["model"], data["scale_max"], records, labels, trap_results, settings["selection"])
         write_outputs(tag_for(data["model"], data["scale_max"]), summary,
                       build_markdown(summary, records, articles, labels, trap_results))
-        print(f"recalculé : {data['model']} (0-{data['scale_max']})")
+        print(f"rescored: {data['model']} (0-{data['scale_max']})")
     print()
     print_comparison()
     return 0
@@ -68,7 +68,7 @@ def rescore_all(settings: dict, labels: dict) -> int:
 def comparison_text() -> str:
     summaries = [json.loads(path.read_text(encoding="utf-8")) for path in sorted(BENCH_DIR.glob("summary_*.json"))]
     if not summaries:
-        return "Aucun passage enregistré pour l'instant."
+        return "No saved runs yet."
     return comparison_table(summaries, load_labels(BENCH_DIR / "labels.json"))
 
 
@@ -77,26 +77,26 @@ def print_comparison() -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Benchmark de modèles Ollama.")
-    parser.add_argument("--model", help="nom du modèle, ex. qwen2.5:7b")
+    parser = argparse.ArgumentParser(description="Benchmark Ollama models.")
+    parser.add_argument("--model", help="model name, e.g. qwen2.5:7b")
     parser.add_argument("--scale", type=int, choices=(10, 3), default=10,
-                        help="échelle des scores : 10 (0 à 10) ou 3 (0 à 3, quatre niveaux)")
-    parser.add_argument("--limit", type=int, help="n'évalue que les N premiers articles étiquetés")
-    parser.add_argument("--compare", action="store_true", help="affiche le tableau comparatif et quitte")
+                        help="score scale: 10 (0 to 10) or 3 (0 to 3, four levels)")
+    parser.add_argument("--limit", type=int, help="evaluate only the first N labelled articles")
+    parser.add_argument("--compare", action="store_true", help="display the comparison table and exit")
     parser.add_argument("--rescore", action="store_true",
-                        help="recalcule les résultats avec vos étiquettes actuelles, sans appeler les modèles")
+                        help="recompute results with your current labels without calling the models")
     arguments = parser.parse_args()
 
     if arguments.compare:
         print_comparison()
         return 0
     if not arguments.model and not arguments.rescore:
-        parser.error("--model est requis (ou --compare, ou --rescore)")
+        parser.error("--model is required (or --compare, or --rescore)")
 
     settings = load_settings()
     sample, labels = load_sample(BENCH_DIR / "sample.json"), load_labels(BENCH_DIR / "labels.json")
     if not sample or not labels:
-        print("Aucun jeu de référence : lancez d'abord  python scripts/label_articles.py")
+        print("No reference set found: first run  python scripts/label_articles.py")
         return 1
     if arguments.rescore:
         return rescore_all(settings, labels)
@@ -105,7 +105,7 @@ def main() -> int:
     client = OllamaClient(config["host"], config["request_timeout_seconds"], config["num_ctx"], config["keep_alive"])
     try:
         if not client.has_model(arguments.model):
-            print(f"Modèle {arguments.model} absent : ollama pull {arguments.model}")
+            print(f"Model {arguments.model} not found: ollama pull {arguments.model}")
             return 1
     except OllamaError as error:
         print(f"✗ {error}")
@@ -129,11 +129,11 @@ def main() -> int:
         return evaluate_article(chat, messages, set(category_keys), arguments.scale,
                                 config["max_attempts"], article_id=article["id"])
 
-    print(f"Modèle {arguments.model}, échelle 0-{arguments.scale}, {len(articles)} articles + {len(TRAPS)} pièges.")
-    print("Échauffement (chargement du modèle en mémoire, non chronométré)...")
+    print(f"Model {arguments.model}, scale 0-{arguments.scale}, {len(articles)} articles + {len(TRAPS)} traps.")
+    print("Warm-up (loading model into memory, not timed)...")
     try:
         chat(build_messages(template, profile, categories,
-                            {"title": "Test", "description": "Test de chargement.", "source_name": "Test"}, arguments.scale))
+                            {"title": "Test", "description": "Loading test.", "source_name": "Test"}, arguments.scale))
     except OllamaError as error:
         print(f"✗ {error}")
         return 1
@@ -143,7 +143,7 @@ def main() -> int:
         record = run(article)
         records.append(record)
         verdict = (f"relevant={record.evaluation.relevant!s:<5} daily={record.evaluation.daily!s:<5}"
-                   if record.ok else f"INVALIDE ({record.error})")
+                   if record.ok else f"INVALID ({record.error})")
         print(f"[{position}/{len(articles)}] {record.latency_ms / 1000:4.1f} s  {verdict}  {article['title'][:50]}")
     trap_results = [(trap, run(trap)) for trap in TRAPS]
 
@@ -158,7 +158,7 @@ def main() -> int:
         "traps": [{"trap_id": trap["id"], "record": record.to_dict()} for trap, record in trap_results],
     }, ensure_ascii=False, indent=1), encoding="utf-8")
 
-    print(f"\nRapport détaillé : data/benchmark/report_{tag}.md\n")
+    print(f"\nDetailed report: data/benchmark/report_{tag}.md\n")
     print(comparison_text())
     return 0
 

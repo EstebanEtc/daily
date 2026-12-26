@@ -1,5 +1,5 @@
-// Types de l'API. Ils reprennent les modèles Pydantic de backend/app/api/models.py, champ pour champ :
-// un test Python (test_frontend_contract.py) vérifie qu'ils ne divergent pas.
+// API types. They mirror the Pydantic models in backend/app/api/models.py field for field:
+// a Python test (test_frontend_contract.py) verifies that they do not diverge.
 
 export interface SourceRef {
   id: number;

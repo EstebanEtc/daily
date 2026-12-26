@@ -1,4 +1,4 @@
-"""Tâche quotidienne complète : collecte RSS -> évaluation Ollama -> génération DAILY -> export iCloud."""
+"""Full daily job: RSS collection -> Ollama evaluation -> DAILY generation -> iCloud export."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -45,7 +45,7 @@ def run_daily_job(
     generate: bool = True,
     now: datetime | None = None,
 ) -> DailyJobReport:
-    """Exécute la chaîne complète sans bloquer si Ollama ou iCloud sont absents."""
+    """Run the full pipeline without failing if Ollama or iCloud are unavailable."""
     target_db = db_path or resolve_path(settings["paths"]["database"])
     connection = connect(target_db)
     notes: list[str] = []
@@ -65,7 +65,7 @@ def run_daily_job(
         evaluated = 0
         relevant = 0
         if report.status == "failed":
-            finish_run(connection, run_id, "failed", error="toutes les sources ont échoué")
+            finish_run(connection, run_id, "failed", error="all sources failed")
             return DailyJobReport(
                 run_id=run_id,
                 collect_status="failed",
@@ -75,13 +75,13 @@ def run_daily_job(
                 issue_id=None,
                 issue_date=None,
                 exported_path=None,
-                note="toutes les sources ont échoué",
+                note="all sources failed",
             )
 
         if evaluate:
             status = provider.status()
             if not status.ready:
-                notes.append(f"évaluation ignorée : {status.error or 'modèle indisponible'}")
+                notes.append(f"evaluation skipped: {status.error or 'model unavailable'}")
             else:
                 set_stage(connection, run_id, "evaluate")
                 context = build_context(connection, settings, provider.model)
@@ -89,7 +89,7 @@ def run_daily_job(
                 evaluated = outcome.evaluated
                 relevant = outcome.relevant
                 if outcome.aborted:
-                    notes.append(f"évaluation interrompue : {outcome.aborted}")
+                    notes.append(f"evaluation interrupted: {outcome.aborted}")
 
         issue = None
         exported_path = None
@@ -99,7 +99,7 @@ def run_daily_job(
                 export_res = export_issue_to_icloud(connection, issue["id"], settings, archive_dir=archive_dir)
                 exported_path = export_res.exported_path
                 if export_res.configured and export_res.error:
-                    notes.append(f"export iCloud échoué : {export_res.error}")
+                    notes.append(f"iCloud export failed: {export_res.error}")
 
         note = " · ".join(notes) if notes else None
         finish_run(connection, run_id, "succeeded", note=note)

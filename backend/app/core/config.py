@@ -1,8 +1,8 @@
-"""Chargement de la configuration (config/settings.toml + surcharge locale).
+"""Configuration loading (config/settings.toml + local override).
 
-Principe : ``settings.toml`` est versionné avec des valeurs par défaut ; vos réglages
-personnels (chemin iCloud, modèle...) vont dans ``config/settings.local.toml``, ignoré
-par git. Le fichier local est fusionné par-dessus le fichier de base.
+Principle: ``settings.toml`` is tracked with defaults; personal settings (iCloud path,
+model, etc.) go in ``config/settings.local.toml``, which is gitignored. The local file
+is deep-merged on top of the base file.
 """
 from __future__ import annotations
 
@@ -10,13 +10,13 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-# backend/app/core/config.py -> racine du dépôt = 4 niveaux au-dessus
+# backend/app/core/config.py -> repository root = 4 levels up
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 CONFIG_DIR = PROJECT_ROOT / "config"
 
 
 def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
-    """Fusionne ``override`` dans ``base`` récursivement (retourne un nouveau dict)."""
+    """Recursively merge ``override`` into ``base`` (returns a new dict)."""
     merged = dict(base)
     for key, value in override.items():
         if isinstance(value, dict) and isinstance(merged.get(key), dict):
@@ -32,7 +32,7 @@ def _read_toml(path: Path) -> dict[str, Any]:
 
 
 def load_settings(config_dir: Path = CONFIG_DIR) -> dict[str, Any]:
-    """Retourne les réglages fusionnés (base + éventuelle surcharge locale)."""
+    """Return the merged settings (base + optional local override)."""
     settings = _read_toml(config_dir / "settings.toml")
     local_file = config_dir / "settings.local.toml"
     if local_file.exists():
@@ -41,18 +41,18 @@ def load_settings(config_dir: Path = CONFIG_DIR) -> dict[str, Any]:
 
 
 def load_categories(config_dir: Path = CONFIG_DIR) -> list[dict[str, Any]]:
-    """Retourne la liste des catégories définies dans categories.toml."""
+    """Return the list of categories defined in categories.toml."""
     return _read_toml(config_dir / "categories.toml")["categories"]
 
 
 def load_sources(config_dir: Path = CONFIG_DIR) -> dict[str, Any]:
-    """Retourne ``{"folders": [...], "sources": [...]}`` depuis sources.toml."""
+    """Return ``{"folders": [...], "sources": [...]}`` from sources.toml."""
     data = _read_toml(config_dir / "sources.toml")
     return {"folders": data.get("folders", []), "sources": data.get("sources", [])}
 
 
 def resolve_path(value: str, project_root: Path = PROJECT_ROOT) -> Path:
-    """Résout un chemin de config : ``~`` développé, relatif => depuis la racine du projet."""
+    """Resolve a config path: expand ``~``, and treat relative paths as relative to the project root."""
     path = Path(value).expanduser()
     return path if path.is_absolute() else project_root / path
 
@@ -67,16 +67,16 @@ def _toml_value(value: Any) -> str:
         return f'"{escaped}"'
     if isinstance(value, list):
         return "[" + ", ".join(_toml_value(item) for item in value) + "]"
-    raise TypeError(f"type TOML non supporté : {type(value).__name__}")
+    raise TypeError(f"unsupported TOML type: {type(value).__name__}")
 
 
 def save_local_settings(override: dict[str, Any], config_dir: Path = CONFIG_DIR) -> dict[str, Any]:
-    """Fusionne ``override`` dans ``config/settings.local.toml`` et écrit le fichier."""
+    """Merge ``override`` into ``config/settings.local.toml`` and write the file."""
     local_file = config_dir / "settings.local.toml"
     current = _read_toml(local_file) if local_file.exists() else {}
     merged = _deep_merge(current, override)
 
-    lines = ["# Réglages personnels de DAILY (ignoré par git).\n"]
+    lines = ["# Personal settings for DAILY (ignored by git).\n"]
     for key, val in merged.items():
         if not isinstance(val, dict):
             lines.append(f"{key} = {_toml_value(val)}\n")

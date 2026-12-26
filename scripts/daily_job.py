@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Exécute la tâche quotidienne complète : collecte RSS -> évaluation Ollama -> Récap DAILY -> export iCloud.
+"""Run the full daily job: RSS fetch -> Ollama evaluation -> DAILY recap -> iCloud export.
 
-Usage (environnement virtuel actif ou via launchd) :
+Usage (virtual environment active or via launchd):
     python scripts/daily_job.py
     python scripts/daily_job.py --no-evaluate
     python scripts/daily_job.py --no-generate
@@ -45,7 +45,7 @@ def _active_source_hosts(db_path: Path) -> list[str]:
 
 
 def wait_for_network(hosts: list[str], timeout_seconds: float = 45.0, interval: float = 3.0) -> bool:
-    """Attend brièvement le retour DNS/réseau (utile au réveil du Mac avant reconnexion Wi-Fi)."""
+    """Briefly wait for DNS/network recovery (useful when the Mac wakes before Wi-Fi reconnects)."""
     if not hosts:
         return True
     deadline = time.monotonic() + timeout_seconds
@@ -62,10 +62,10 @@ def wait_for_network(hosts: list[str], timeout_seconds: float = 45.0, interval: 
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Exécute la chaîne quotidienne DAILY.")
-    parser.add_argument("--no-evaluate", action="store_true", help="ignore l'étape d'évaluation IA")
-    parser.add_argument("--no-generate", action="store_true", help="ne génère pas le numéro DAILY")
-    parser.add_argument("--no-wait-network", action="store_true", help="ne pas attendre le réseau au démarrage")
+    parser = argparse.ArgumentParser(description="Run the DAILY automated pipeline.")
+    parser.add_argument("--no-evaluate", action="store_true", help="skip the AI evaluation step")
+    parser.add_argument("--no-generate", action="store_true", help="do not generate the DAILY issue")
+    parser.add_argument("--no-wait-network", action="store_true", help="do not wait for network at startup")
     arguments = parser.parse_args()
 
     settings = load_settings()
@@ -73,31 +73,31 @@ def main() -> int:
     lock = PipelineFileLock(db_path)
 
     if not lock.acquire():
-        print(f"[{datetime.now().isoformat(timespec='seconds')}] Exécution déjà en cours, abandon.")
+        print(f"[{datetime.now().isoformat(timespec='seconds')}] Another run is already in progress, skipping.")
         return 0
 
     try:
         if not arguments.no_wait_network:
             hosts = _active_source_hosts(db_path)
             if hosts and not wait_for_network(hosts):
-                print(f"[{datetime.now().isoformat(timespec='seconds')}] Réseau indisponible après attente, tentative de collecte tout de même.", flush=True)
+                print(f"[{datetime.now().isoformat(timespec='seconds')}] Network unavailable after waiting, attempting fetch anyway.", flush=True)
 
         stamp = datetime.now().isoformat(timespec="seconds")
-        print(f"[{stamp}] Démarrage du job quotidien DAILY...", flush=True)
+        print(f"[{stamp}] Starting DAILY job...", flush=True)
         report = run_daily_job(
             settings,
             evaluate=not arguments.no_evaluate,
             generate=not arguments.no_generate,
         )
         print(
-            f"[{datetime.now().isoformat(timespec='seconds')}] Terminé : "
-            f"collecte={report.collect_status}, nouveaux={report.articles_new}, "
-            f"évalués={report.articles_evaluated} (pertinents={report.articles_relevant}), "
-            f"daily={report.issue_date or 'aucun'}, icloud={report.exported_path or 'non'}",
+            f"[{datetime.now().isoformat(timespec='seconds')}] Done: "
+            f"collect={report.collect_status}, new={report.articles_new}, "
+            f"evaluated={report.articles_evaluated} (relevant={report.articles_relevant}), "
+            f"daily={report.issue_date or 'none'}, icloud={report.exported_path or 'no'}",
             flush=True,
         )
         if report.note:
-            print(f"  Note : {report.note}", flush=True)
+            print(f"  Note: {report.note}", flush=True)
         return 1 if report.collect_status == "failed" else 0
     finally:
         lock.release()

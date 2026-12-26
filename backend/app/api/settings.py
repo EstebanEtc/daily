@@ -1,4 +1,4 @@
-"""Routes Réglages : lecture et mise à jour du profil éditorial, des seuils et de l'export iCloud."""
+"""Settings routes: read and update editorial profile, selection thresholds, and iCloud export."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -10,7 +10,7 @@ from app.api.models import SettingsOut, SettingsPut
 from app.core.config import CONFIG_DIR, resolve_path, save_local_settings
 from app.selection.thresholds import apply_thresholds, thresholds_from
 
-router = APIRouter(prefix="/api/settings", tags=["reglages"])
+router = APIRouter(prefix="/api/settings", tags=["settings"])
 
 
 def _config_dir(request: Request) -> Path:
@@ -40,12 +40,12 @@ def _read_settings_out(request: Request) -> dict:
     }
 
 
-@router.get("", response_model=SettingsOut, summary="Réglages et profil éditorial")
+@router.get("", response_model=SettingsOut, summary="Settings and editorial profile")
 def get_settings(request: Request) -> dict:
     return _read_settings_out(request)
 
 
-@router.put("", response_model=SettingsOut, summary="Enregistrer les réglages dans settings.local.toml et profile.md")
+@router.put("", response_model=SettingsOut, summary="Save settings to settings.local.toml and profile.md")
 def put_settings(body: SettingsPut, request: Request, db: DB) -> dict:
     settings = request.app.state.settings
     if body.profile is not None:

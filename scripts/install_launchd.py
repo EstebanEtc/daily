@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Génère et installe (sur demande) l'agent launchd macOS pour exécuter DAILY chaque matin.
+"""Generate and optionally install the macOS launchd agent to run DAILY each morning.
 
-Usage :
-    python scripts/install_launchd.py                          # affiche le plist sans rien modifier
+Usage:
+    python scripts/install_launchd.py                          # print the plist without changing anything
     python scripts/install_launchd.py --install --hour 6 --minute 30
     python scripts/install_launchd.py --uninstall
 """
@@ -35,15 +35,15 @@ def build_plist(hour: int, minute: int, project_root: Path = ROOT) -> bytes:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Configure l'automatisation quotidienne launchd sur macOS.")
-    parser.add_argument("--hour", type=int, default=6, help="heure d'exécution (0-23, défaut : 6)")
-    parser.add_argument("--minute", type=int, default=30, help="minute d'exécution (0-59, défaut : 30)")
-    parser.add_argument("--install", action="store_true", help="écrit le plist et l'active dans launchctl")
-    parser.add_argument("--uninstall", action="store_true", help="désactive et supprime le plist")
+    parser = argparse.ArgumentParser(description="Configure daily launchd automation on macOS.")
+    parser.add_argument("--hour", type=int, default=6, help="run hour (0-23, default: 6)")
+    parser.add_argument("--minute", type=int, default=30, help="run minute (0-59, default: 30)")
+    parser.add_argument("--install", action="store_true", help="write the plist and load it into launchctl")
+    parser.add_argument("--uninstall", action="store_true", help="unload and remove the plist")
     arguments = parser.parse_args()
 
     if not (0 <= arguments.hour <= 23 and 0 <= arguments.minute <= 59):
-        print("✗ Heure ou minute invalide.")
+        print("✗ Invalid hour or minute.")
         return 1
 
     domain = f"gui/{os.getuid()}"
@@ -51,15 +51,15 @@ def main() -> int:
         subprocess.run(["launchctl", "bootout", domain, str(PLIST_PATH)], check=False)
         if PLIST_PATH.exists():
             PLIST_PATH.unlink()
-            print(f"✓ Agent supprimé : {PLIST_PATH}")
+            print(f"✓ Agent removed: {PLIST_PATH}")
         else:
-            print("Aucun agent installé.")
+            print("No agent installed.")
         return 0
 
     plist_bytes = build_plist(arguments.hour, arguments.minute)
     if not arguments.install:
         print(plist_bytes.decode("utf-8"))
-        print(f"Pour installer : python scripts/install_launchd.py --install --hour {arguments.hour} --minute {arguments.minute}")
+        print(f"To install: python scripts/install_launchd.py --install --hour {arguments.hour} --minute {arguments.minute}")
         return 0
 
     (ROOT / "data" / "logs").mkdir(parents=True, exist_ok=True)
@@ -67,11 +67,11 @@ def main() -> int:
     PLIST_PATH.write_bytes(plist_bytes)
     subprocess.run(["launchctl", "bootout", domain, str(PLIST_PATH)], check=False)
     subprocess.run(["launchctl", "bootstrap", domain, str(PLIST_PATH)], check=True)
-    print(f"✓ Agent launchd installé ({arguments.hour:02d}:{arguments.minute:02d}) : {PLIST_PATH}")
-    print(f"  Journaux : {ROOT / 'data' / 'logs' / 'daily_job.log'}")
+    print(f"✓ launchd agent installed ({arguments.hour:02d}:{arguments.minute:02d}): {PLIST_PATH}")
+    print(f"  Logs: {ROOT / 'data' / 'logs' / 'daily_job.log'}")
     wake_min = (arguments.minute - 2) % 60
     wake_hour = arguments.hour if arguments.minute >= 2 else (arguments.hour - 1) % 24
-    print(f"  Optionnel (réveil Mac sur secteur avant le job) : sudo pmset repeat wakeorpoweron MTWRFSU {wake_hour:02d}:{wake_min:02d}:00")
+    print(f"  Optional (wake Mac on AC power before job): sudo pmset repeat wakeorpoweron MTWRFSU {wake_hour:02d}:{wake_min:02d}:00")
     return 0
 
 

@@ -1,4 +1,4 @@
-"""Tests de l'export iCloud Drive configurable."""
+"""Tests for configurable iCloud Drive export."""
 from __future__ import annotations
 
 from apihelp import add_article, add_source, hours_ago, open_db
@@ -13,7 +13,7 @@ def _seed_daily(db, sid: int, slug: str = "a1") -> int:
         """INSERT INTO ai_evaluations
            (article_id, model, prompt_version, status, category_key, relevance_score, importance_score,
             relevant, daily, reason, is_current)
-           VALUES (?, 'gemma4:e4b', 'v0', 'ok', 'quantum_physics', 9, 9, 1, 1, 'Raison.', 1)""",
+           VALUES (?, 'gemma4:e4b', 'v0', 'ok', 'quantum_physics', 9, 9, 1, 1, 'Reason.', 1)""",
         (aid,),
     )
     db.commit()
@@ -47,7 +47,7 @@ def test_export_copies_issue_and_index_atomically_and_updates_db(db, tmp_path):
     assert outcome.configured is True and outcome.exported is True and outcome.exported_path == "2026-12-08.html"
     assert (icloud_dir / "2026-12-08.html").is_file()
     assert (icloud_dir / "index.html").is_file()
-    assert "Dernier numéro" in (icloud_dir / "index.html").read_text(encoding="utf-8")
+    assert "Latest issue" in (icloud_dir / "index.html").read_text(encoding="utf-8")
 
     row = db.execute("SELECT exported_path FROM daily_issues WHERE id = ?", (issue["id"],)).fetchone()
     assert row["exported_path"] == "2026-12-08.html"
@@ -56,7 +56,7 @@ def test_export_copies_issue_and_index_atomically_and_updates_db(db, tmp_path):
 def test_export_handles_io_error_without_losing_local_archive(db, tmp_path):
     archive_dir = tmp_path / "archive"
     blocked = tmp_path / "not_a_dir"
-    blocked.write_text("bloque", encoding="utf-8")
+    blocked.write_text("blocked", encoding="utf-8")
     settings = load_settings()
     settings["export"] = {"icloud_dir": str(blocked)}
 
@@ -78,14 +78,14 @@ def test_export_all_and_api_routes(api, tmp_path):
     finally:
         db.close()
 
-    # Sans icloud_dir configuré (conftest le vide)
+    # Without icloud_dir configured (conftest clears it)
     gen = api.post("/api/daily/generate").json()
     issue_id = gen["issue"]["id"]
     assert gen["issue"]["exported_path"] is None
     manual = api.post(f"/api/daily/issues/{issue_id}/export").json()
     assert manual["configured"] is False and manual["exported"] is False
 
-    # Avec icloud_dir configuré
+    # With icloud_dir configured
     api.app_instance.state.settings["export"] = {"icloud_dir": str(icloud_dir)}
     manual2 = api.post(f"/api/daily/issues/{issue_id}/export").json()
     assert manual2["configured"] is True and manual2["exported"] is True

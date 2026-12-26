@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "react";
 
 /**
- * Raccourcis clavier à une touche (j, k, m, s, o, /). Ignorés quand on tape dans un champ de saisie
- * ou qu'une touche de modification (Ctrl, Cmd, Alt) est enfoncée : ils ne gênent ni la saisie ni les raccourcis du navigateur.
+ * Single-key shortcuts (j, k, m, s, o, /). Ignored when typing in an input field
+ * or when a modifier key (Ctrl, Cmd, Alt) is held, so they never interfere with typing or browser shortcuts.
  */
 export function useShortcuts(handlers: Record<string, () => void>, enabled = true): void {
   const handlersRef = useRef(handlers);

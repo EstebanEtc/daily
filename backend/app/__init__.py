@@ -1,1 +1,1 @@
-"""DAILY : agrégateur RSS avec briefing matinal (application locale)."""
+"""DAILY: RSS aggregator with a morning briefing (local application)."""

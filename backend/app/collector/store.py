@@ -1,4 +1,4 @@
-"""Écriture des articles collectés dans SQLite (insertion, mise à jour, liens, doublons)."""
+"""Persist collected articles into SQLite (insert, update, source linking, dedup)."""
 from __future__ import annotations
 
 import sqlite3
@@ -10,18 +10,18 @@ from app.pipeline.dedup import assign_title_cluster
 
 @dataclass
 class StoreStats:
-    created: int = 0    # nouveaux articles
-    updated: int = 0    # article déjà connu dont le titre/la description a changé dans le flux
-    linked: int = 0     # article déjà connu, vu pour la première fois dans CETTE source
-    unchanged: int = 0  # déjà connu, rien de nouveau
-    clustered: int = 0  # articles rattachés à un sujet existant (même titre qu'un autre article)
+    created: int = 0    # new articles
+    updated: int = 0    # already known article whose title/description changed in the feed
+    linked: int = 0     # already known article, seen for the first time in THIS source
+    unchanged: int = 0  # already known, nothing new
+    clustered: int = 0  # articles attached to an existing topic (same title as another article)
 
 
 _UPDATABLE_FIELDS = ("title", "description", "author", "image_url")
 
 
 def _link_source(connection: sqlite3.Connection, article_id: int, source_id: int, guid: str | None) -> bool:
-    """Relie l'article à la source. Retourne True si le lien est nouveau."""
+    """Link an article to a source. Returns True if the link was newly created."""
     cursor = connection.execute(
         "INSERT OR IGNORE INTO article_sources (article_id, source_id, guid) VALUES (?, ?, ?)",
         (article_id, source_id, guid),
@@ -35,15 +35,15 @@ def store_articles(
     articles: list[NormalizedArticle],
     dedup_settings: dict,
 ) -> StoreStats:
-    """Enregistre les articles d'un flux. L'appelant gère la transaction (commit/rollback).
+    """Save articles from a feed. The caller manages the transaction (commit/rollback).
 
-    Règles :
-    - Un article est identifié par le hash de son URL canonique : jamais deux lignes pour le même article,
-      même s'il apparaît dans plusieurs flux (on ajoute alors un lien dans ``article_sources``).
-    - Si le flux corrige le titre ou la description d'un article connu, on met à jour la ligne.
-      Une valeur absente du flux n'efface jamais une valeur existante.
-    - La date de parution déjà enregistrée n'est jamais modifiée (un flux qui « rafraîchit » ses dates
-      ne doit pas faire passer un vieil article pour le dernier paru).
+    Rules:
+    - An article is identified by the hash of its canonical URL: never two rows for the
+      same article even across multiple feeds (a link is added in ``article_sources``).
+    - If a feed revises the title or description of a known article, the row is updated.
+      A missing value in the feed never erases an existing value.
+    - An already-recorded publication date is never overwritten (a feed "refreshing" its
+      dates must not make an old article look newly published).
     """
     stats = StoreStats()
     min_words = dedup_settings["title_min_words"]

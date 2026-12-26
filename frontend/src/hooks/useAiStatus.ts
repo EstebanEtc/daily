@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../api/client";
 import type { AiStatus } from "../api/types";
 
-/** État d'Ollama et nombre d'articles récents en attente d'évaluation. */
+/** Ollama status and count of recent articles pending evaluation. */
 export function useAiStatus() {
   const [aiStatus, setAiStatus] = useState<AiStatus | null>(null);
 
@@ -10,7 +10,7 @@ export function useAiStatus() {
     try {
       setAiStatus(await api.aiStatus());
     } catch {
-      /* si l'API ne répond pas, l'état reste discret sans bloquer l'interface */
+      /* if the API doesn't respond, keep status discreet without blocking the UI */
     }
   }, []);
 

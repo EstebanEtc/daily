@@ -1,11 +1,11 @@
-"""Évaluation incrémentale des articles par l'IA (DISCOVER).
+"""Incremental AI evaluation of articles (DISCOVER).
 
-Principe : on ne traite que ce qui en a BESOIN, article par article (pas par horodatage de dernière exécution) :
-  * articles récents (fenêtre de fraîcheur), représentants de leur sujet, non écartés par le préfiltre ;
-  * sans évaluation à jour. Une évaluation est périmée si le modèle, le prompt ou le profil ont changé, ou si
-    la source a corrigé le titre / la description (empreinte du texte évalué) ;
-  * un article qui échoue ``max_failed_attempts`` fois n'est plus réessayé tant que rien ne change.
-Une exécution interrompue reprend donc exactement là où elle s'était arrêtée.
+Principle: only process what NEEDS evaluation, article by article (not by last-run timestamp):
+  * recent articles (freshness window), representatives of their topic, not rejected by prefilter;
+  * without an up-to-date evaluation. An evaluation is stale if the model, prompt, or profile changed,
+    or if the source updated the title / description (hash of evaluated text);
+  * an article that fails ``max_failed_attempts`` times is not retried until something changes.
+An interrupted run therefore resumes exactly where it left off.
 """
 from __future__ import annotations
 
@@ -28,10 +28,10 @@ from app.selection.thresholds import apply_thresholds, flags_for, thresholds_fro
 
 @dataclass(frozen=True)
 class EvalContext:
-    """Tout ce qui, s'il change, rend une évaluation périmée."""
+    """Everything whose change makes an existing evaluation stale."""
 
     model: str
-    prompt_version: str       # « nom:empreinte du texte » : modifier le prompt change la version
+    prompt_version: str       # "name:text_hash": editing the prompt bumps the version
     profile_version: int
     template: str
     profile: str
@@ -56,14 +56,14 @@ def build_context(connection: sqlite3.Connection, settings: dict, model: str) ->
 
 
 def input_hash(title: str, description: str | None) -> str:
-    """Empreinte du texte réellement envoyé au modèle (titre + description nettoyée)."""
+    """Hash of the text actually sent to the model (title + cleaned description)."""
     return hashlib.sha1(f"{title}\n{clean_description_for_prompt(description)}".encode()).hexdigest()
 
 
 @dataclass
 class Candidate:
     article: dict
-    reason: str            # "nouveau" | "texte modifié" | "configuration modifiée"
+    reason: str            # "new" | "text changed" | "config changed"
 
 
 @dataclass
@@ -88,10 +88,10 @@ ORDER BY COALESCE(a.published_at, a.first_seen_at) DESC, a.id DESC
 
 
 def scan_articles(connection: sqlite3.Connection, context: EvalContext, settings: dict, now: datetime | None = None) -> Scan:
-    """Classe les articles récents : à évaluer, à jour, abandonnés (échecs répétés) ou écartés par le préfiltre.
+    """Classify recent articles: pending, up-to-date, given up (repeated failures), or rejected by prefilter.
 
-    Applique d'abord le préfiltre (idempotent) : les décomptes reflètent ainsi toujours les règles ACTUELLES, même pour des
-    articles collectés depuis la dernière évaluation.
+    Runs the prefilter first (idempotent) so counts always reflect the CURRENT rules, even for articles
+    collected since the last evaluation.
     """
     apply_prefilter(connection, settings, now)
     since = freshness_since(settings, now)
@@ -102,11 +102,11 @@ def scan_articles(connection: sqlite3.Connection, context: EvalContext, settings
     for row in connection.execute(_SCAN_SQL, {"status": "passed", "since": since}):
         digest = input_hash(row["title"], row["description"])
         if row["e_model"] is None:
-            reason = "nouveau"
+            reason = "new"
         elif row["e_hash"] != digest:
-            reason = "texte modifié"
+            reason = "text changed"
         elif (row["e_model"], row["e_prompt"], row["e_profile"]) != (context.model, context.prompt_version, context.profile_version):
-            reason = "configuration modifiée"
+            reason = "config changed"
         else:
             scan.up_to_date += 1
             continue
@@ -125,7 +125,7 @@ def scan_articles(connection: sqlite3.Connection, context: EvalContext, settings
 def store_result(
     connection: sqlite3.Connection, context: EvalContext, settings: dict, article: dict, record: EvalRecord, run_id: int | None
 ) -> None:
-    """Enregistre le résultat. Un échec n'écrase JAMAIS une bonne évaluation existante (il est ajouté hors « courant »)."""
+    """Save the evaluation result. A failure NEVER overwrites an existing good evaluation (stored with is_current=0)."""
     relevance_min, importance_min = thresholds_from(settings)
     common = {
         "article_id": article["id"], "run_id": run_id, "model": context.model, "prompt_version": context.prompt_version,
@@ -155,7 +155,7 @@ def store_result(
 def evaluate_now(
     connection: sqlite3.Connection, provider: LLMProvider, context: EvalContext, settings: dict, article: dict, run_id: int | None = None
 ) -> EvalRecord:
-    """Évalue UN article (appel au modèle) et enregistre le résultat."""
+    """Evaluate ONE article (model call) and save the result."""
     keys = [category["key"] for category in context.categories]
     schema = evaluation_json_schema(keys, context.scale_max)
     messages = build_messages(context.template, context.profile, context.categories, article, context.scale_max)
@@ -181,14 +181,14 @@ def fetch_article(connection: sqlite3.Connection, article_id: int) -> dict | Non
 @dataclass
 class EvaluationOutcome:
     to_evaluate: int = 0
-    evaluated: int = 0          # articles traités (réussis ou en échec)
+    evaluated: int = 0          # articles processed (succeeded or failed)
     succeeded: int = 0
     failed: int = 0
     relevant: int = 0
     daily: int = 0
-    deferred: int = 0           # candidats au-delà du plafond : repris au prochain passage
+    deferred: int = 0           # candidates beyond the cap: picked up on the next run
     cancelled: bool = False
-    aborted: str | None = None  # cause d'un arrêt anticipé (Ollama ne répond plus)
+    aborted: str | None = None  # reason for early abort (Ollama stopped responding)
     duration_s: float = 0.0
 
 
@@ -202,10 +202,10 @@ def run_evaluation(
     limit: int | None = None,
     on_progress: Callable[[int, int, Candidate, EvalRecord], None] | None = None,
 ) -> EvaluationOutcome:
-    """Évalue les articles qui en ont besoin, du plus récent au plus ancien, jusqu'au plafond.
+    """Evaluate articles that need it, newest first, up to the cap.
 
-    S'arrête proprement si ``should_cancel()`` devient vrai (l'article en cours est terminé) ou si le modèle cesse de
-    répondre ``max_consecutive_errors`` fois de suite. Aucune exception n'est levée pour un article en échec.
+    Stops cleanly if ``should_cancel()`` becomes true (the in-flight article finishes) or if the model fails
+    to respond ``max_consecutive_errors`` times in a row. Never raises for an individual article failure.
     """
     started = time.monotonic()
     outcome = EvaluationOutcome()
@@ -238,7 +238,7 @@ def run_evaluation(
             outcome.daily += daily
         else:
             outcome.failed += 1
-            consecutive_errors = consecutive_errors + 1 if record.technical_failure else 0  # une réponse invalide n'est pas une panne
+            consecutive_errors = consecutive_errors + 1 if record.technical_failure else 0  # an invalid response is not an outage
         if run_id is not None:
             connection.execute(
                 "UPDATE pipeline_runs SET articles_evaluated = ?, articles_relevant = ?, articles_daily = ? WHERE id = ?",
@@ -248,7 +248,7 @@ def run_evaluation(
         if on_progress:
             on_progress(position, len(todo), candidate, record)
         if consecutive_errors >= settings["ai"]["max_consecutive_errors"]:
-            outcome.aborted = f"le modèle ne répond plus ({record.error})"
+            outcome.aborted = f"the model stopped responding ({record.error})"
             break
 
     outcome.duration_s = time.monotonic() - started

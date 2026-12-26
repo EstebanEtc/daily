@@ -35,7 +35,7 @@ def test_failed_migration_is_rolled_back(tmp_path):
         migrate(connection, tmp_path)
     assert current_version(connection) == 1
     tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    assert "b" not in tables  # la migration 0002 a été annulée en entier
+    assert "b" not in tables  # migration 0002 was fully rolled back
 
 
 def test_foreign_keys_are_enforced(db):

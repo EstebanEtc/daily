@@ -1,10 +1,10 @@
-"""Génération du journal HTML DAILY autonome (sans JavaScript) et de l'index des archives.
+"""Standalone JavaScript-free DAILY HTML generator and archive index.
 
-Contraintes :
-  * Zéro JavaScript (aperçu iOS « Fichiers » et lecture hors ligne fiables).
-  * CSS inline, mobile d'abord, mode clair/sombre.
-  * Navigation par ancres entre les 4 rubriques, liens relatifs pour l'index des archives.
-  * Contenu issu des flux strictement échappé ; seules les URL http(s) deviennent des liens.
+Constraints:
+  * Zero JavaScript (reliable in iOS Files preview and offline reading).
+  * Inline CSS, mobile-first, light/dark mode.
+  * Anchor navigation between the 4 sections, relative links for the archive index.
+  * Feed content is strictly escaped; only http(s) URLs become links.
 """
 from __future__ import annotations
 
@@ -12,10 +12,10 @@ import html
 from datetime import date, datetime
 from urllib.parse import urlsplit
 
-_DAYS_FR = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
-_MONTHS_FR = (
-    "", "janvier", "février", "mars", "avril", "mai", "juin",
-    "juillet", "août", "septembre", "octobre", "novembre", "décembre",
+_DAYS_EN = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+_MONTHS_EN = (
+    "", "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December",
 )
 
 _CSS = """
@@ -78,9 +78,9 @@ def _is_safe_url(url: str | None) -> bool:
     return parsed.scheme.lower() in {"http", "https"} and bool(parsed.netloc)
 
 
-def format_french_date(issue_date: str) -> str:
+def format_issue_date(issue_date: str) -> str:
     day = date.fromisoformat(issue_date)
-    return f"{_DAYS_FR[day.weekday()].capitalize()} {day.day} {_MONTHS_FR[day.month]} {day.year}"
+    return f"{_DAYS_EN[day.weekday()]}, {_MONTHS_EN[day.month]} {day.day}, {day.year}"
 
 
 def _format_article_time(published_at: str | None, first_seen_at: str | None) -> str:
@@ -89,28 +89,28 @@ def _format_article_time(published_at: str | None, first_seen_at: str | None) ->
         return ""
     try:
         moment = datetime.fromisoformat(raw.replace("Z", "+00:00"))
-        return moment.strftime("%d/%m/%Y")
+        return moment.strftime("%b %d, %Y")
     except ValueError:
         return ""
 
 
 def _plural(count: int) -> str:
-    return f"{count} article" if count <= 1 else f"{count} articles"
+    return f"{count} article" if count == 1 else f"{count} articles"
 
 
 def _source_names(sources: list[dict]) -> str:
     names = [s["name"] for s in sources if s.get("name")]
-    return ", ".join(names) if names else "Source inconnue"
+    return ", ".join(names) if names else "Unknown source"
 
 
 def render_issue_html(issue: dict) -> str:
-    """Produit le HTML autonome d'un numéro DAILY (format retourné par ``load_issue``)."""
+    """Produce standalone HTML for a DAILY issue (format returned by ``load_issue``)."""
     issue_date = issue["issue_date"]
     revision = issue["revision"]
     sections = issue["sections"]
     total = sum(len(section["items"]) for section in sections)
-    rev_note = f" · révision {revision}" if revision > 1 else ""
-    date_label = format_french_date(issue_date)
+    rev_note = f" · revision {revision}" if revision > 1 else ""
+    date_label = format_issue_date(issue_date)
 
     toc_links = "".join(
         f'<a href="#{_esc(sec["key"])}">{_esc(sec["label"])} ({len(sec["items"])})</a>'
@@ -145,13 +145,13 @@ def render_issue_html(issue: dict) -> str:
 
         sections_html.append(
             f'<section id="{_esc(sec["key"])}">'
-            f'<div class="sec-head"><h2>{_esc(sec["label"])}</h2><a class="top-link" href="#top">↑ Haut</a></div>'
+            f'<div class="sec-head"><h2>{_esc(sec["label"])}</h2><a class="top-link" href="#top">↑ Back to top</a></div>'
             f'{"".join(articles_html)}</section>'
         )
 
     return (
         "<!DOCTYPE html>\n"
-        '<html lang="fr">\n'
+        '<html lang="en">\n'
         "<head>\n"
         '<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
@@ -164,12 +164,12 @@ def render_issue_html(issue: dict) -> str:
         '<p class="brand">DAILY</p>\n'
         f"<h1>{_esc(date_label)}</h1>\n"
         f'<p class="meta">{_plural(total)}{_esc(rev_note)} · <a href="index.html">Archives</a></p>\n'
-        f'<nav class="toc" aria-label="Rubriques">{toc_links}</nav>\n'
+        f'<nav class="toc" aria-label="DAILY sections">{toc_links}</nav>\n'
         "</header>\n"
         f'<main>{"".join(sections_html)}</main>\n'
         "<footer>"
-        '<span>Généré localement par DAILY</span>'
-        '<a href="index.html">Tous les numéros</a>'
+        '<span>Generated locally by DAILY</span>'
+        '<a href="index.html">All issues</a>'
         "</footer>\n"
         "</div>\n"
         "</body>\n"
@@ -178,18 +178,18 @@ def render_issue_html(issue: dict) -> str:
 
 
 def render_archive_index_html(issues: list[dict]) -> str:
-    """Produit ``index.html`` listant les numéros DAILY archivés avec liens relatifs."""
+    """Produce ``index.html`` listing archived DAILY issues with relative links."""
     items_html = []
     latest_link = ""
     for issue in issues:
         filename = issue.get("html_path")
         if not filename:
             continue
-        date_label = format_french_date(issue["issue_date"])
-        rev_note = f" (révision {issue['revision']})" if issue["revision"] > 1 else ""
+        date_label = format_issue_date(issue["issue_date"])
+        rev_note = f" (revision {issue['revision']})" if issue["revision"] > 1 else ""
         count = _plural(issue["item_count"])
         if not latest_link:
-            latest_link = f'<nav class="toc"><a href="{_esc(filename)}">Dernier numéro : {_esc(date_label)}</a></nav>\n'
+            latest_link = f'<nav class="toc"><a href="{_esc(filename)}">Latest issue: {_esc(date_label)}</a></nav>\n'
         items_html.append(
             "<li>"
             f'<a href="{_esc(filename)}">{_esc(date_label)}{_esc(rev_note)}</a>'
@@ -199,11 +199,12 @@ def render_archive_index_html(issues: list[dict]) -> str:
     content = (
         f'<ul class="archive-list">{"".join(items_html)}</ul>'
         if items_html
-        else '<p class="meta">Aucun numéro généré pour l\'instant.</p>'
+        else '<p class="meta">No issues generated yet.</p>'
     )
+    issue_count_label = f"{len(items_html)} issue" if len(items_html) == 1 else f"{len(items_html)} issues"
     return (
         "<!DOCTYPE html>\n"
-        '<html lang="fr">\n'
+        '<html lang="en">\n'
         "<head>\n"
         '<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
@@ -215,7 +216,7 @@ def render_archive_index_html(issues: list[dict]) -> str:
         "<header>\n"
         '<p class="brand">DAILY</p>\n'
         "<h1>Archives</h1>\n"
-        f'<p class="meta">{len(items_html)} numéro{"s" if len(items_html) > 1 else ""}</p>\n'
+        f'<p class="meta">{issue_count_label}</p>\n'
         f"{latest_link}"
         "</header>\n"
         f"<main>{content}</main>\n"

@@ -3,17 +3,17 @@ import threading
 import pytest
 from fastapi.testclient import TestClient
 
-from apihelp import add_article, add_source, hours_ago, open_db
+from apihelp import add_source, hours_ago, open_db
 from app.core.config import load_settings
 from app.main import create_app
 from app.pipeline.manager import fail_interrupted_runs
-from feeds import make_client, ok, rss
+from feeds import ok, rss
 
 URL_A, URL_B = "https://a.org/feed", "https://b.org/feed"
 
 
 def feed(prefix, n=3):
-    return rss([{"title": f"{prefix} article numéro {i}", "link": f"https://{prefix}.org/{i}",
+    return rss([{"title": f"{prefix} article number {i}", "link": f"https://{prefix}.org/{i}",
                  "pub": "Fri, 03 May 2024 10:00:00 GMT"} for i in range(n)])
 
 
@@ -25,7 +25,7 @@ def db(api):
 
 
 def finish(api, timeout=10):
-    assert api.app_instance.state.collector.wait(timeout), "la collecte ne s'est pas terminée"
+    assert api.app_instance.state.collector.wait(timeout), "collection did not finish"
 
 
 def test_collect_in_background_then_follow_the_run(api, db, feed_routes):
@@ -61,15 +61,15 @@ def test_a_second_collection_is_refused_while_one_is_running(api, db, feed_route
         assert api.get(f"/api/runs/{run_id}").json()["status"] == "running"
         conflict = api.post("/api/runs/collect")
         assert conflict.status_code == 409
-        assert conflict.json()["detail"] == {"message": "une collecte est déjà en cours", "run_id": run_id}
+        assert conflict.json()["detail"] == {"message": "a collection is already in progress", "run_id": run_id}
     finally:
         gate.set()
     finish(api)
-    again = api.post("/api/runs/collect")                    # terminée : on peut relancer
+    again = api.post("/api/runs/collect")                    # finished: safe to restart
     assert again.status_code == 202 and again.json()["run_id"] == run_id + 1
     finish(api)
     second = api.get(f"/api/runs/{run_id + 1}").json()
-    assert second["status"] == "succeeded" and second["articles_new"] == 0       # rien de nouveau : incrémental
+    assert second["status"] == "succeeded" and second["articles_new"] == 0       # nothing new: incremental
 
 
 def test_collection_can_be_limited_to_some_sources(api, db, feed_routes):
@@ -99,7 +99,7 @@ def test_empty_selection_and_inactive_sources_collect_nothing(api, db, feed_rout
 def test_failures_are_reported_per_source(api, db, feed_routes):
     add_source(db, "A", URL_A)
     add_source(db, "B", URL_B)
-    feed_routes[URL_A], feed_routes[URL_B] = ok(feed("a")), ok(b"")                     # B : corps vide
+    feed_routes[URL_A], feed_routes[URL_B] = ok(feed("a")), ok(b"")                     # B: empty body
     run_id = api.post("/api/runs/collect").json()["run_id"]
     finish(api)
     run = api.get(f"/api/runs/{run_id}").json()
@@ -112,21 +112,21 @@ def test_failures_are_reported_per_source(api, db, feed_routes):
 
 def test_unexpected_crash_marks_the_run_failed_and_unblocks_the_next_one(api, db, feed_routes):
     add_source(db, "A", URL_A)
-    feed_routes[URL_A] = RuntimeError("bug imprévu")
+    feed_routes[URL_A] = RuntimeError("unexpected bug")
     run_id = api.post("/api/runs/collect").json()["run_id"]
     finish(api)
     run = api.get(f"/api/runs/{run_id}").json()
     assert run["status"] == "failed" and "RuntimeError" in run["error"] and run["finished_at"]
     feed_routes[URL_A] = ok(feed("a"))
-    assert api.post("/api/runs/collect").status_code == 202                              # pas bloqué à jamais
+    assert api.post("/api/runs/collect").status_code == 202                              # not stuck forever
     finish(api)
 
 
 def test_no_run_yet_and_unknown_run(api):
     assert api.get("/api/runs/latest").status_code == 404
     assert api.get("/api/runs/999").status_code == 404
-    assert api.post("/api/runs/collect", json={"source_ids": "tous"}).status_code == 422
-    assert api.post("/api/runs/collect", json={"inconnu": 1}).status_code == 422
+    assert api.post("/api/runs/collect", json={"source_ids": "all"}).status_code == 422
+    assert api.post("/api/runs/collect", json={"unknown": 1}).status_code == 422
 
 
 def test_runs_left_running_by_a_previous_session_are_closed_at_startup(api, db, tmp_path):
@@ -136,16 +136,16 @@ def test_runs_left_running_by_a_previous_session_are_closed_at_startup(api, db, 
     assert fail_interrupted_runs(api.app_instance.state.db_path) == 1
     assert fail_interrupted_runs(api.app_instance.state.db_path) == 0                      # idempotent
     assert api.get(f"/api/runs/{stale}").json()["status"] == "failed"
-    assert "interrompu" in api.get(f"/api/runs/{stale}").json()["error"]
+    assert "interrupted" in api.get(f"/api/runs/{stale}").json()["error"]
     assert api.get(f"/api/runs/{done}").json()["status"] == "succeeded"
 
     db.execute("INSERT INTO pipeline_runs (status) VALUES ('running')")
     db.commit()
     with TestClient(create_app(load_settings(), db_path=api.app_instance.state.db_path), base_url="http://127.0.0.1") as fresh:
-        assert fresh.get("/api/runs/latest").json()["status"] == "failed"                  # nettoyé au démarrage
+        assert fresh.get("/api/runs/latest").json()["status"] == "failed"                  # cleaned up at startup
 
 
-# ------------------------------------------------------------------ sécurité locale
+# ------------------------------------------------------------------ local security
 
 
 def test_requests_for_other_host_names_are_refused(api):
@@ -154,13 +154,13 @@ def test_requests_for_other_host_names_are_refused(api):
 
 
 def test_cross_site_requests_cannot_write(api):
-    """Un site web quelconque ne doit pas pouvoir créer ou modifier des données via le navigateur de l'utilisateur."""
-    forged = api.post("/api/folders", content='{"name": "piraté"}', headers={"content-type": "text/plain", "origin": "https://evil.example"})
-    assert forged.status_code == 403                                                     # origine tierce refusée
+    """Arbitrary websites must not be able to create or modify data through the user's browser."""
+    forged = api.post("/api/folders", content='{"name": "hacked"}', headers={"content-type": "text/plain", "origin": "https://evil.example"})
+    assert forged.status_code == 403                                                     # third-party origin rejected
     forged_json = api.post("/api/daily/generate", headers={"origin": "https://evil.example"})
     assert forged_json.status_code == 403
     assert api.post("/api/daily/generate", headers={"origin": "null"}).status_code == 403
     assert api.post("/api/daily/generate", headers={"sec-fetch-site": "cross-site"}).status_code == 403
     assert api.get("/api/folders").json() == []
     preflight = api.options("/api/folders", headers={"origin": "https://evil.example", "access-control-request-method": "POST"})
-    assert "access-control-allow-origin" not in preflight.headers                        # aucun CORS : le navigateur bloque
+    assert "access-control-allow-origin" not in preflight.headers                        # no CORS: browser blocks

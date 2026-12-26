@@ -12,7 +12,7 @@ interface SidebarData {
   loaded: boolean;
 }
 
-/** Données globales : compteurs de non lus, dossiers, sources et thèmes configurés. */
+/** Global data: unread counts, folders, sources, and configured topics. */
 export function useSidebarData() {
   const [data, setData] = useState<SidebarData>({
     counts: null, folders: [], sources: [], categories: [], error: null, loaded: false,
@@ -29,13 +29,13 @@ export function useSidebarData() {
     }
   }, []);
 
-  /** Compteurs seulement (après un changement lu / non lu) : plus léger qu'un rechargement complet. */
+  /** Counts only (after a read/unread toggle): lighter than a full reload. */
   const refreshCounts = useCallback(async () => {
     try {
       const counts = await api.counts();
       setData((previous) => ({ ...previous, counts }));
     } catch {
-      /* les compteurs se remettront à jour à la prochaine action */
+      /* counts will refresh on the next action */
     }
   }, []);
 

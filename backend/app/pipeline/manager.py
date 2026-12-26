@@ -1,8 +1,8 @@
-"""Lance les exécutions en arrière-plan : collecte, évaluation, ou les deux à la suite. Une seule à la fois.
+"""Runs pipeline jobs in the background: collect, evaluate, or both in sequence. One at a time.
 
-Une exécution dure de quelques secondes à plusieurs minutes : elle ne s'exécute jamais DANS une requête HTTP. Le thread
-ouvre ses propres connexions (SQLite : une connexion par thread) et son propre client HTTP. Le numéro de l'exécution est
-connu immédiatement, avant le démarrage du thread.
+A run lasts from a few seconds to several minutes, so it never executes inside an HTTP request.
+The worker thread opens its own SQLite connections (one connection per thread) and its own HTTP
+client. The run ID is known immediately, before the thread starts.
 """
 from __future__ import annotations
 
@@ -25,12 +25,12 @@ logger = logging.getLogger(__name__)
 
 
 def fail_interrupted_runs(db_path: Path | str) -> int:
-    """Au démarrage : tout run encore « running » a été interrompu (arrêt de l'application). Retourne leur nombre."""
+    """On startup: any run still marked 'running' was interrupted (app shutdown). Returns count."""
     connection = connect(db_path)
     try:
         cursor = connection.execute(
             "UPDATE pipeline_runs SET status = 'failed', finished_at = ?,"
-            " error = 'interrompu : application arrêtée pendant l''exécution' WHERE status = 'running'",
+            " error = 'interrupted: application stopped during run' WHERE status = 'running'",
             (utc_now_iso(),),
         )
         connection.commit()
@@ -67,10 +67,9 @@ class PipelineManager:
     def start(
         self, source_ids: list[int] | None = None, *, collect: bool = True, evaluate: bool = False, limit: int | None = None
     ) -> tuple[int, bool]:
-        """Démarre une exécution. Retourne ``(run_id, démarrée)`` ; si une exécution est déjà en cours, retourne son
-        identifiant et ``False``."""
+        """Start a run. Returns ``(run_id, started)``; if a run is already active, returns its ID and ``False``."""
         if not (collect or evaluate):
-            raise ValueError("une exécution doit collecter et/ou évaluer")
+            raise ValueError("a run must collect and/or evaluate")
         with self._lock:
             if self.is_running():
                 return self._run_id, False
@@ -101,7 +100,7 @@ class PipelineManager:
                 raise
 
     def cancel(self, run_id: int) -> bool:
-        """Demande l'arrêt de l'exécution en cours (l'article en cours est terminé). False si ce n'est pas elle."""
+        """Request cancellation of the active run (finishes current article). Returns False if not active."""
         with self._lock:
             if run_id == self._run_id and self.is_running():
                 self._cancel.set()
@@ -109,7 +108,7 @@ class PipelineManager:
             return False
 
     def wait(self, timeout: float | None = None) -> bool:
-        """Attend la fin de l'exécution en cours (utile aux tests). Retourne True si terminée."""
+        """Wait for the active run to finish (useful in tests). Returns True if finished."""
         thread = self._thread
         if thread is not None:
             thread.join(timeout)
@@ -129,14 +128,14 @@ class PipelineManager:
                 if not evaluate:
                     return
                 if report.status == "failed":
-                    finish_run(connection, run_id, "failed", error="toutes les sources ont échoué")
+                    finish_run(connection, run_id, "failed", error="all sources failed")
                     return
                 if cancel.is_set():
-                    finish_run(connection, run_id, "cancelled", note="collecte terminée, évaluation annulée")
+                    finish_run(connection, run_id, "cancelled", note="collection finished, evaluation cancelled")
                     return
             self._evaluate(connection, run_id, chained=collect, limit=limit, cancel=cancel)
-        except Exception as error:  # bug inattendu : trace dans le journal et dans l'exécution, sans laisser « running »
-            logger.exception("exécution %s interrompue par une erreur", run_id)
+        except Exception as error:  # unexpected bug: log it and fail the run instead of leaving it 'running'
+            logger.exception("run %s interrupted by an error", run_id)
             connection.rollback()
             row = connection.execute("SELECT status FROM pipeline_runs WHERE id = ?", (run_id,)).fetchone()
             if row is not None and row["status"] == "running":
@@ -146,14 +145,15 @@ class PipelineManager:
             self._file_lock.release()
 
     def _evaluate(self, connection, run_id: int, chained: bool, limit: int | None, cancel: threading.Event) -> None:
-        """Étape d'évaluation. Après une collecte réussie, un problème d'évaluation n'est qu'une REMARQUE : la collecte a
-        réussi et les articles restent « à évaluer » pour la prochaine fois. Seule une évaluation seule peut « échouer »."""
+        """Evaluation stage. After a successful collection, an evaluation issue is only a NOTE:
+        collection succeeded and articles remain queued for next time. Only a standalone
+        evaluation run can fail outright."""
         provider = self._provider_factory()
         status = provider.status()
         if not status.ready:
-            reason = status.error or "modèle indisponible"
+            reason = status.error or "model unavailable"
             if chained:
-                finish_run(connection, run_id, "succeeded", note=f"évaluation ignorée : {reason}")
+                finish_run(connection, run_id, "succeeded", note=f"evaluation skipped: {reason}")
             else:
                 finish_run(connection, run_id, "failed", error=reason)
             return
@@ -162,16 +162,16 @@ class PipelineManager:
         outcome = run_evaluation(connection, provider, context, self._settings, run_id=run_id, should_cancel=cancel.is_set, limit=limit)
 
         if outcome.cancelled:
-            finish_run(connection, run_id, "cancelled", note=f"{outcome.evaluated}/{outcome.to_evaluate} articles évalués avant l'annulation")
+            finish_run(connection, run_id, "cancelled", note=f"{outcome.evaluated}/{outcome.to_evaluate} articles evaluated before cancellation")
         elif outcome.aborted:
             if chained:
-                finish_run(connection, run_id, "succeeded", note=f"évaluation interrompue : {outcome.aborted}")
+                finish_run(connection, run_id, "succeeded", note=f"evaluation interrupted: {outcome.aborted}")
             else:
                 finish_run(connection, run_id, "failed", error=outcome.aborted)
         else:
-            note = f"{outcome.deferred} article(s) restent à évaluer (plafond par passage atteint)" if outcome.deferred else None
+            note = f"{outcome.deferred} article(s) remain to evaluate (per-run limit reached)" if outcome.deferred else None
             finish_run(connection, run_id, "succeeded", note=note)
 
 
-# Nom historique (phase 3) : la collecte seule reste un cas particulier.
+# Legacy alias (phase 3): collect-only remains a special case.
 CollectionManager = PipelineManager

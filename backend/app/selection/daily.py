@@ -1,10 +1,10 @@
-"""Sélection éditoriale DAILY (second filtre) et instantanés figés des numéros.
+"""DAILY editorial selection (second filter) and frozen issue snapshots.
 
-Principes :
-  * Ne considère que les articles effectifs ``daily = 1`` et représentants de leur sujet.
-  * Aucun quota minimum : les réglages ``[daily] max_*`` sont des plafonds souples par rubrique.
-  * Un sujet déjà publié dans un numéro DAILY antérieur ne revient pas avant ``daily_repeat_window_days``.
-  * Un numéro est un instantané figé (``daily_issues`` + ``daily_issue_items``) : réévaluer plus tard ne le modifie pas.
+Principles:
+  * Only considers effective ``daily = 1`` articles that represent their topic cluster.
+  * No minimum quota: ``[daily] max_*`` settings are soft caps per section.
+  * A topic already published in a previous DAILY issue does not return before ``daily_repeat_window_days``.
+  * An issue is a frozen snapshot (``daily_issues`` + ``daily_issue_items``): later re-evaluation does not alter it.
 """
 from __future__ import annotations
 
@@ -63,13 +63,13 @@ class DailySelection:
 
 
 def local_issue_date(now: datetime | None = None) -> str:
-    """Date locale du numéro (``AAAA-MM-JJ``)."""
+    """Local issue date (``YYYY-MM-DD``)."""
     moment = now.astimezone() if now is not None else datetime.now().astimezone()
     return moment.date().isoformat()
 
 
 def _already_published(connection: sqlite3.Connection, issue_date_str: str, repeat_window_days: int) -> tuple[set[int], set[int]]:
-    """Articles et sujets (clusters) déjà publiés dans un numéro DAILY antérieur de la fenêtre de non-répétition."""
+    """Articles and topics (clusters) already published in a previous DAILY issue within the non-repeat window."""
     if repeat_window_days <= 0:
         return set(), set()
     since_day = (date.fromisoformat(issue_date_str) - timedelta(days=repeat_window_days)).isoformat()
@@ -93,7 +93,7 @@ def select_daily_candidates(
     issue_date: str | None = None,
     now: datetime | None = None,
 ) -> DailySelection:
-    """Sélectionne les articles du numéro DAILY du jour sans rien écrire en base."""
+    """Select articles for today's DAILY issue without writing to the database."""
     target_date = issue_date or local_issue_date(now)
     since = freshness_since(settings, now)
     repeat_days = settings["dedup"]["daily_repeat_window_days"]
@@ -131,7 +131,7 @@ def select_daily_candidates(
         section = row["daily_section"] or ("something_different" if row["manual_daily"] else None)
         if section not in by_section:
             continue
-        reason = row["reason"] or ("Sélectionné manuellement pour DAILY." if row["manual_daily"] else None)
+        reason = row["reason"] or ("Manually selected for DAILY." if row["manual_daily"] else None)
         by_section[section].append(
             DailyCandidate(
                 article_id=row["id"],
@@ -168,9 +168,9 @@ def create_issue_snapshot(
     *,
     run_id: int | None = None,
 ) -> int:
-    """Enregistre un numéro figé en base (sans écrire les fichiers HTML) et retourne son ``issue_id``."""
+    """Store a frozen issue snapshot in the database (without writing HTML files) and return its ``issue_id``."""
     if selection.total_items == 0:
-        raise ValueError("impossible de créer un numéro DAILY vide")
+        raise ValueError("cannot create an empty DAILY issue")
     revision = (
         connection.execute(
             "SELECT COALESCE(MAX(revision), 0) + 1 FROM daily_issues WHERE issue_date = ?",

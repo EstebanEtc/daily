@@ -1,4 +1,4 @@
-"""Outils de test de l'API : écrire directement dans la base de l'application de test."""
+"""API test helpers: write directly to the test app database."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -32,12 +32,12 @@ def add_source(db, name, feed_url=None, folder_id=None, **columns):
 
 
 def add_article(db, source_id, key, title=None, published=None, description=None, cluster_id=None, extra_sources=()):
-    """Insère un article lié à ``source_id`` (et à ``extra_sources``). ``published`` : ISO ou None."""
+    """Insert an article linked to ``source_id`` (and to ``extra_sources``). ``published``: ISO or None."""
     title = title or f"Article {key}"
     cursor = db.execute(
         "INSERT INTO articles (url_hash, canonical_url, title, description, published_at, cluster_id)"
         " VALUES (?, ?, ?, ?, ?, ?)",
-        (f"hash-{key}", f"https://exemple.org/{key}", title, description, published, cluster_id),
+        (f"hash-{key}", f"https://example.org/{key}", title, description, published, cluster_id),
     )
     for source in (source_id, *extra_sources):
         db.execute("INSERT INTO article_sources (article_id, source_id) VALUES (?, ?)", (cursor.lastrowid, source))

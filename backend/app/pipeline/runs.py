@@ -1,4 +1,4 @@
-"""Cycle de vie d'une exécution (table ``pipeline_runs``) : étape, fin, remarque."""
+"""Lifecycle helpers for a pipeline run (``pipeline_runs`` table): stage, completion, note."""
 from __future__ import annotations
 
 import sqlite3
@@ -14,9 +14,9 @@ def set_stage(connection: sqlite3.Connection, run_id: int, stage: str) -> None:
 def finish_run(
     connection: sqlite3.Connection, run_id: int, status: str, error: str | None = None, note: str | None = None
 ) -> None:
-    """Clôt l'exécution. ``error`` = cause d'un échec ; ``note`` = remarque non fatale (ex. évaluation ignorée)."""
+    """Close the run. ``error`` = failure cause; ``note`` = non-fatal remark (e.g., evaluation skipped)."""
     if status not in ("succeeded", "failed", "cancelled"):
-        raise ValueError(f"statut final invalide : {status!r}")
+        raise ValueError(f"invalid final status: {status!r}")
     connection.execute(
         "UPDATE pipeline_runs SET status = ?, stage = 'done', finished_at = ?, error = ?, note = ? WHERE id = ?",
         (status, utc_now_iso(), error, note, run_id),

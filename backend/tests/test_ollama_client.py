@@ -6,7 +6,7 @@ import pytest
 from app.ai.ollama import OllamaClient, OllamaError
 
 SCHEMA = {"type": "object"}
-MESSAGES = [{"role": "user", "content": "Bonjour"}]
+MESSAGES = [{"role": "user", "content": "Hello"}]
 SUCCESS = {
     "message": {"content": '{"ok": true}'}, "prompt_eval_count": 120, "eval_count": 40,
     "load_duration": 2_000_000_000, "total_duration": 3_500_000_000,
@@ -44,7 +44,7 @@ def test_models_without_thinking_support_are_retried_without_the_parameter_and_r
     assert client.chat_json("m", MESSAGES, SCHEMA).content == '{"ok": true}'
     assert len(bodies) == 2 and "think" not in bodies[1]
     client.chat_json("m", MESSAGES, SCHEMA)
-    assert len(bodies) == 3 and "think" not in bodies[2]       # plus de tentative inutile
+    assert len(bodies) == 3 and "think" not in bodies[2]       # no redundant retry
 
 
 def test_other_400_errors_are_not_mistaken_for_thinking_support():
@@ -63,22 +63,22 @@ def test_server_error_unreadable_body_and_network_failures_become_ollama_errors(
     client, _ = client_with(lambda r: httpx.Response(500, text="boom"))
     with pytest.raises(OllamaError, match="500"):
         client.chat_json("m", MESSAGES, SCHEMA)
-    client, _ = client_with(lambda r: httpx.Response(200, text="pas du json"))
-    with pytest.raises(OllamaError, match="illisible"):
+    client, _ = client_with(lambda r: httpx.Response(200, text="not json"))
+    with pytest.raises(OllamaError, match="unreadable"):
         client.chat_json("m", MESSAGES, SCHEMA)
 
     def refuse(request):
-        raise httpx.ConnectError("refusé")
+        raise httpx.ConnectError("refused")
 
     client, _ = client_with(refuse)
-    with pytest.raises(OllamaError, match="injoignable"):
+    with pytest.raises(OllamaError, match="unreachable"):
         client.chat_json("m", MESSAGES, SCHEMA)
 
     def too_slow(request):
-        raise httpx.ReadTimeout("lent")
+        raise httpx.ReadTimeout("slow")
 
     client, _ = client_with(too_slow)
-    with pytest.raises(OllamaError, match="délai"):
+    with pytest.raises(OllamaError, match="timeout"):
         client.chat_json("m", MESSAGES, SCHEMA)
 
 

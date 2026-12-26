@@ -10,8 +10,8 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe("client API : requêtes", () => {
-  it("envoie du JSON avec l'en-tête voulu, et rien pour un GET", async () => {
+describe("API client: requests", () => {
+  it("sends JSON with the expected header, and nothing for a GET", async () => {
     const fetchMock = stubFetch(() => json({ is_read: true, is_favorite: false }));
     await api.patchState(5, { is_read: true });
     const [url, init] = fetchMock.mock.calls[0]!;
@@ -24,7 +24,7 @@ describe("client API : requêtes", () => {
     expect(get[1]).toMatchObject({ method: "GET", body: undefined, headers: undefined });
   });
 
-  it("démarrer une collecte : corps absent pour « toutes les sources », source_ids sinon", async () => {
+  it("starting a collection: no body for all sources, source_ids otherwise", async () => {
     const fetchMock = stubFetch(() => json({ run_id: 1 }, 202));
     await api.startCollect();
     await api.startCollect([4, 5]);
@@ -32,46 +32,46 @@ describe("client API : requêtes", () => {
     expect(fetchMock.mock.calls[1]![1]).toMatchObject({ body: '{"source_ids":[4,5]}' });
   });
 
-  it("une réponse 204 ne renvoie rien", async () => {
+  it("a 204 response returns nothing", async () => {
     stubFetch(() => new Response(null, { status: 204 }));
     await expect(api.deleteFolder(1)).resolves.toBeUndefined();
   });
 });
 
-describe("client API : erreurs", () => {
-  it("réseau coupé : message clair, statut 0", async () => {
+describe("API client: errors", () => {
+  it("network offline: clear message, status 0", async () => {
     stubFetch(() => { throw new TypeError("Failed to fetch"); });
     const error = await api.counts().catch((e) => e);
     expect(error).toBeInstanceOf(ApiError);
     expect(error).toMatchObject({ status: 0 });
-    expect(error.message).toMatch(/Impossible de joindre DAILY/);
+    expect(error.message).toMatch(/Unable to reach DAILY/);
   });
 
-  it("l'annulation d'une requête n'est pas une erreur réseau", async () => {
-    stubFetch(() => { throw new DOMException("annulé", "AbortError"); });
+  it("request cancellation is not a network error", async () => {
+    stubFetch(() => { throw new DOMException("aborted", "AbortError"); });
     const error = await api.counts().catch((e) => e);
     expect(error).not.toBeInstanceOf(ApiError);
     expect(error.name).toBe("AbortError");
   });
 
   it.each([
-    [404, { detail: "article introuvable" }, "article introuvable"],
+    [404, { detail: "article not found" }, "article not found"],
     [422, { detail: [{ loc: ["body", "name"], msg: "String should have at least 1 character" }] }, "String should have at least 1 character"],
-    [409, { detail: { message: "une collecte est déjà en cours", run_id: 3 } }, "une collecte est déjà en cours"],
-    [500, { autre: "forme" }, "Erreur 500"],
-  ])("HTTP %i -> message lisible", async (status, body, message) => {
+    [409, { detail: { message: "a collection is already running", run_id: 3 } }, "a collection is already running"],
+    [500, { other: "shape" }, "Error 500"],
+  ])("HTTP %i -> readable message", async (status, body, message) => {
     stubFetch(() => json(body, status));
     const error = await api.counts().catch((e) => e);
     expect(error).toMatchObject({ status, message });
   });
 
-  it("garde le détail structuré (utile pour le 409 « source archivée »)", async () => {
-    stubFetch(() => json({ detail: { message: "existe", existing_source_id: 9, archived: true } }, 409));
+  it("keeps structured detail (used for 409 archived source)", async () => {
+    stubFetch(() => json({ detail: { message: "already exists", existing_source_id: 9, archived: true } }, 409));
     const error = await api.createSource({ feed_url: "https://x.org/f", name: "X" }).catch((e) => e);
-    expect(error.detail).toEqual({ message: "existe", existing_source_id: 9, archived: true });
+    expect(error.detail).toEqual({ message: "already exists", existing_source_id: 9, archived: true });
   });
 
-  it("corps d'erreur qui n'est pas du JSON (page d'erreur d'un proxy)", async () => {
+  it("non-JSON error body (proxy error page)", async () => {
     stubFetch(() => new Response("<html>Bad gateway</html>", { status: 502 }));
     const error = await api.counts().catch((e) => e);
     expect(error).toMatchObject({ status: 502 });
@@ -79,23 +79,22 @@ describe("client API : erreurs", () => {
   });
 });
 
+describe("API client: AI and DISCOVER", () => {
+  const evaluation = { relevant: true, daily: false, category_key: "economy", category_label: "Economy", daily_section: "world", ai: null, override: null, prefilter_status: "passed", prefilter_reason: null };
 
-describe("client API : IA et DISCOVER", () => {
-  const evaluation = { relevant: true, daily: false, category_key: "economy", category_label: "Économie", daily_section: "world", ai: null, override: null, prefilter_status: "passed", prefilter_reason: null };
-
-  it("décision manuelle : PUT avec corps JSON, retour à l'IA : DELETE qui renvoie la décision", async () => {
+  it("manual override: PUT with JSON body, revert to AI: DELETE returning the decision", async () => {
     const fetchMock = stubFetch(() => json(evaluation));
     await api.putOverride(5, { relevant: false, category_key: null });
     expect(fetchMock.mock.calls[0]![0]).toBe("/api/articles/5/override");
     expect(fetchMock.mock.calls[0]![1]).toMatchObject({ method: "PUT", body: '{"relevant":false,"category_key":null}' });
 
-    expect(await api.deleteOverride(5)).toEqual(evaluation);                         // pas de 204 : la décision effective est renvoyée
+    expect(await api.deleteOverride(5)).toEqual(evaluation);                         // not 204: the effective decision is returned
     expect(fetchMock.mock.calls[1]![1]).toMatchObject({ method: "DELETE" });
     await api.reevaluate(5);
-    expect(fetchMock.mock.calls[2]).toMatchObject([ "/api/articles/5/reevaluate", { method: "POST" } ]);
+    expect(fetchMock.mock.calls[2]).toMatchObject(["/api/articles/5/reevaluate", { method: "POST" }]);
   });
 
-  it("évaluation : limite facultative, annulation, état", async () => {
+  it("evaluation: optional limit, cancellation, status", async () => {
     const fetchMock = stubFetch(() => json({ run_id: 3 }, 202));
     await api.startEvaluate();
     await api.startEvaluate(40);
@@ -109,7 +108,7 @@ describe("client API : IA et DISCOVER", () => {
     ]);
   });
 
-  it("actualiser avec évaluation : le corps n'est envoyé que si nécessaire", async () => {
+  it("refresh with evaluation: body is only sent when needed", async () => {
     const fetchMock = stubFetch(() => json({ run_id: 1 }, 202));
     await api.startCollect();
     await api.startCollect(undefined, { evaluate: true });
@@ -120,7 +119,7 @@ describe("client API : IA et DISCOVER", () => {
     ]);
   });
 
-  it("DISCOVER : liste, thèmes et historique", async () => {
+  it("DISCOVER: list, topics, and history", async () => {
     const fetchMock = stubFetch((url) => json(url.startsWith("/api/discover?") ? { items: [], next_cursor: null } : []));
     await api.discover({ category: "mathematics", period: "7d", limit: 10 });
     await api.categories();
@@ -136,9 +135,9 @@ describe("client API : IA et DISCOVER", () => {
     ]);
   });
 
-  it("DAILY : archives, détail, génération et URL HTML", async () => {
+  it("DAILY: archives, detail, generation, and HTML URL", async () => {
     const fetchMock = stubFetch((url) =>
-      json(url === "/api/daily/generate" ? { created: false, issue: null, message: "Rien" } : []),
+      json(url === "/api/daily/generate" ? { created: false, issue: null, message: "Nothing" } : []),
     );
     await api.dailyIssues(10);
     await api.dailyIssue(4);
@@ -153,7 +152,7 @@ describe("client API : IA et DISCOVER", () => {
     expect(dailyHtmlUrl(4)).toBe("/api/daily/issues/4/html");
   });
 
-  it("réglages et filtre statut FEED", async () => {
+  it("settings and FEED status filter", async () => {
     const fetchMock = stubFetch(() => json({}));
     await api.settings();
     await api.saveSettings({ relevance_min_for_discover: 8 });

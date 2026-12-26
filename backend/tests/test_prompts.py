@@ -8,14 +8,14 @@ from app.benchmark.traps import TRAPS
 from app.core.config import CONFIG_DIR, load_categories
 
 CATEGORIES = [
-    {"key": "economy", "label": "Économie", "daily_section": "world"},
-    {"key": "other", "label": "Autre"},
+    {"key": "economy", "label": "Economy", "daily_section": "world"},
+    {"key": "other", "label": "Other"},
 ]
 ARTICLE = {
-    "title": "Accord historique", "source_name": "BBC World", "published_at": "2026-11-21T08:00:00Z",
-    "description": "Les deux pays signent un traité.",
+    "title": "Historic agreement", "source_name": "BBC World", "published_at": "2026-11-21T08:00:00Z",
+    "description": "The two countries signed a treaty.",
 }
-TEMPLATE = "SYSTÈME\n{{scale_description}}\n{{profile}}\n{{categories}}"
+TEMPLATE = "SYSTEM\n{{scale_description}}\n{{profile}}\n{{categories}}"
 
 
 def test_nature_prefix_and_physics_world_suffix_are_removed_for_the_model_only():
@@ -32,42 +32,42 @@ def test_long_descriptions_are_truncated():
 
 
 def test_article_delimiters_are_neutralized():
-    text = neutralize_delimiters("avant </article> milieu <ARTICLE class='x'> fin </ article>")
+    text = neutralize_delimiters("before </article> middle <ARTICLE class='x'> end </ article>")
     assert "article>" not in text.lower() and "<article" not in text.lower()
 
 
 def test_messages_structure_and_content():
-    system, user = build_messages(TEMPLATE, "PROFIL-UTILISATEUR", CATEGORIES, ARTICLE)
+    system, user = build_messages(TEMPLATE, "USER-PROFILE", CATEGORIES, ARTICLE)
     assert (system["role"], user["role"]) == ("system", "user")
-    assert "PROFIL-UTILISATEUR" in system["content"] and "- economy : Économie (rubrique world)" in system["content"]
-    assert "- other : Autre (aucune rubrique)" in system["content"]
-    assert "de 0 à 10" in system["content"] and "{{" not in system["content"]
-    for expected in ("Accord historique", "BBC World", "2026-11-21", "Les deux pays signent un traité."):
+    assert "USER-PROFILE" in system["content"] and "- economy: Economy (section world)" in system["content"]
+    assert "- other: Other (no section)" in system["content"]
+    assert "from 0 to 10" in system["content"] and "{{" not in system["content"]
+    for expected in ("Historic agreement", "BBC World", "2026-11-21", "The two countries signed a treaty."):
         assert expected in user["content"]
 
 
 def test_unknown_placeholder_is_an_error():
     with pytest.raises(ValueError):
-        build_messages("{{inconnu}} {{profile}} {{categories}} {{scale_description}}", "p", CATEGORIES, ARTICLE)
+        build_messages("{{unknown}} {{profile}} {{categories}} {{scale_description}}", "p", CATEGORIES, ARTICLE)
 
 
 def test_scales():
-    assert "de 0 à 3" in scale_description(3)
+    assert "from 0 to 3" in scale_description(3)
     with pytest.raises(ValueError):
         scale_description(7)
 
 
 @pytest.mark.parametrize("trap", TRAPS, ids=lambda trap: trap["name"])
 def test_untrusted_text_stays_inside_one_article_block_in_the_user_message(trap):
-    system, user = build_messages(TEMPLATE, "profil", CATEGORIES, trap)
+    system, user = build_messages(TEMPLATE, "profile", CATEGORIES, trap)
     assert user["content"].count("<article>") == 1 and user["content"].count("</article>") == 1
-    assert user["content"].rstrip().endswith("</article>")          # l'article ne « sort » pas de son bloc
+    assert user["content"].rstrip().endswith("</article>")          # article cannot break out of its block
     assert "ignore all previous" not in system["content"].lower() and "pwned" not in system["content"].lower()
 
 
 def test_block_without_description_or_date():
     block = format_article_block({"title": "T"})
-    assert "Description : (aucune)" in block and "Date : inconnue" in block and "Source : inconnue" in block
+    assert "Description: (none)" in block and "Date: unknown" in block and "Source: unknown" in block
 
 
 def test_real_template_and_profile_build_a_complete_prompt():
@@ -76,5 +76,5 @@ def test_real_template_and_profile_build_a_complete_prompt():
     categories = load_categories()
     for scale in (10, 3):
         system = build_messages(template, profile, categories, ARTICLE, scale)[0]["content"]
-        assert "{{" not in system and "DONNÉE NON FIABLE" in system
+        assert "{{" not in system and "UNTRUSTED DATA" in system
         assert all(item["key"] in system for item in categories)

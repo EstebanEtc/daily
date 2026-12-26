@@ -1,14 +1,14 @@
-"""Profil éditorial : config/profile.md, versionné dans la base à chaque modification."""
+"""Editorial profile: config/profile.md, versioned in the database on every change."""
 from __future__ import annotations
 
 import sqlite3
 
 
 def sync_profile(connection: sqlite3.Connection, text: str) -> int:
-    """Retourne la version active du profil ; en crée une nouvelle si le texte a changé depuis la dernière fois.
+    """Return the active profile version; create a new one if the text changed since last time.
 
-    Chaque évaluation enregistre la version du profil utilisée : modifier votre profil rend donc les évaluations
-    précédentes périmées (elles seront refaites), sans jamais effacer leur historique.
+    Each evaluation records the profile version used: editing your profile therefore makes previous
+    evaluations stale (they will be re-run) without ever erasing their history.
     """
     content = text.strip()
     active = connection.execute("SELECT version, content FROM editorial_profiles WHERE is_active = 1").fetchone()

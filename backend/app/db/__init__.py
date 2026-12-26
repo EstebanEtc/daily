@@ -1,1 +1,1 @@
-"""Accès SQLite : connexion, migrations, amorçage des catégories."""
+"""SQLite access: connection, migrations, and category/source seeding."""

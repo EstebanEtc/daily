@@ -1,8 +1,8 @@
-"""Fonctions pures de normalisation (aucun accès réseau ni base de données).
+"""Pure normalization functions (no network or database access).
 
-Principe : le texte affiché (titre, description) est celui de la source ; on retire
-seulement le balisage HTML et les espaces superflus. Les formes « normalisées »
-(clé d'URL, clé de titre) ne servent qu'à repérer les doublons, jamais à l'affichage.
+Principle: displayed text (title, description) comes verbatim from the source; we only
+strip HTML markup and excess whitespace. Normalized forms (URL key, title key) are used
+solely for duplicate detection, never for display.
 """
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from app.core.timeutil import ISO_FORMAT
 
-# Paramètres de suivi sans effet sur le contenu de la page.
+# Tracking query parameters that do not affect page content.
 _TRACKING_PARAMS = frozenset(
     {
         "fbclid", "gclid", "dclid", "msclkid", "igshid", "mc_cid", "mc_eid", "xtor", "ocid",
@@ -31,7 +31,7 @@ _DEFAULT_PORTS = {"http": 80, "https": 443}
 
 @dataclass(frozen=True)
 class NormalizedArticle:
-    """Un article tel que le pipeline le manipule, prêt à être stocké."""
+    """An article as handled by the pipeline, ready to be stored."""
 
     url_hash: str
     canonical_url: str
@@ -40,7 +40,7 @@ class NormalizedArticle:
     description: str | None
     author: str | None
     language: str | None
-    published_at: str | None  # UTC ISO-8601, ou None si la source n'en donne pas
+    published_at: str | None  # UTC ISO-8601, or None if not provided by the source
     image_url: str | None
     guid: str | None
 
@@ -49,20 +49,20 @@ class NormalizedArticle:
 
 
 def canonicalize_url(url: str) -> str:
-    """Nettoie une URL : sans fragment ni paramètres de suivi, hôte en minuscules, paramètres triés.
+    """Clean a URL: strip fragment and tracking params, lowercase host, sort query params.
 
-    Le schéma (http/https) et le chemin sont conservés tels quels : cette URL sert aussi à
-    ouvrir l'article d'origine. Lève ``ValueError`` si ce n'est pas une URL http(s) valide.
+    Scheme (http/https) and path are preserved because this URL is also used to open
+    the original article. Raises ``ValueError`` if not a valid http(s) URL.
     """
     parts = urlsplit(url.strip())
     scheme = parts.scheme.lower()
     host = (parts.hostname or "").lower()
     if scheme not in _DEFAULT_PORTS or not host:
-        raise ValueError(f"URL http(s) invalide : {url!r}")
+        raise ValueError(f"invalid http(s) URL: {url!r}")
     try:
         port = parts.port
     except ValueError as error:
-        raise ValueError(f"port invalide dans l'URL : {url!r}") from error
+        raise ValueError(f"invalid port in URL: {url!r}") from error
 
     netloc = f"[{host}]" if ":" in host else host  # IPv6
     if port and port != _DEFAULT_PORTS[scheme]:
@@ -78,22 +78,22 @@ def canonicalize_url(url: str) -> str:
 
 
 def url_key(canonical_url: str) -> str:
-    """Clé d'identité d'une URL : indifférente au schéma (http/https) et au « / » final."""
+    """Identity key for a URL: ignores scheme (http/https) and trailing slash."""
     parts = urlsplit(canonical_url)
     path = parts.path.rstrip("/")
     return f"{parts.netloc}{path}" + (f"?{parts.query}" if parts.query else "")
 
 
 def url_hash(canonical_url: str) -> str:
-    """Identifiant d'article : SHA-256 de la clé d'URL."""
+    """Article identifier: SHA-256 of the URL key."""
     return hashlib.sha256(url_key(canonical_url).encode("utf-8")).hexdigest()
 
 
-# ------------------------------------------------------------------ Texte
+# ------------------------------------------------------------------ Text
 
 
 class _TextExtractor(HTMLParser):
-    """Extrait le texte d'un fragment HTML (ignore script/style, sépare les blocs)."""
+    """Extract plain text from an HTML fragment (ignores script/style, separates blocks)."""
 
     _BLOCK_TAGS = frozenset(
         {"p", "br", "div", "li", "ul", "ol", "tr", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6"}
@@ -123,7 +123,7 @@ class _TextExtractor(HTMLParser):
 
 
 def clean_text(value: str | None) -> str:
-    """Retire le balisage HTML, décode les entités et réduit les espaces. Le texte reste intact."""
+    """Strip HTML markup, decode entities, and collapse whitespace. Text stays intact."""
     if not value:
         return ""
     if "<" in value or "&" in value:
@@ -135,7 +135,7 @@ def clean_text(value: str | None) -> str:
 
 
 def title_key(title: str) -> str:
-    """Titre ramené à une clé de comparaison : sans accents, casse ni ponctuation."""
+    """Normalize a title into a comparison key: no accents, case, or punctuation."""
     decomposed = unicodedata.normalize("NFKD", title)
     without_accents = "".join(char for char in decomposed if not unicodedata.combining(char))
     return " ".join(re.sub(r"[\W_]+", " ", without_accents.casefold()).split())
@@ -149,10 +149,10 @@ def word_count(key: str) -> int:
 
 
 def to_utc_iso(parsed: struct_time | tuple | None, now: datetime | None = None) -> str | None:
-    """Convertit une date feedparser (déjà en UTC) en ISO-8601.
+    """Convert a feedparser timestamp (already UTC) to ISO-8601.
 
-    Retourne None si la date est absente, invalide ou située dans le futur (plus d'un jour) :
-    une date aberrante fausserait le choix du « dernier paru ».
+    Returns None if missing, invalid, or more than one day in the future (a bogus future
+    date would distort "latest published" selection).
     """
     if not parsed:
         return None

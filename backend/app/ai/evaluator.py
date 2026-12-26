@@ -1,4 +1,4 @@
-"""Évaluation d'un article par le modèle, avec validation stricte et correction automatique des réponses invalides."""
+"""Article evaluation by the model, with strict validation and automatic retry on invalid responses."""
 from __future__ import annotations
 
 import time
@@ -16,20 +16,20 @@ class EvalRecord:
     ok: bool
     first_try_ok: bool
     attempts: int
-    latency_ms: int                    # durée totale (tous les essais)
+    latency_ms: int                    # total duration (all attempts)
     prompt_tokens: int = 0
     output_tokens: int = 0
     evaluation: Evaluation | None = None
     error: str | None = None
-    raw: str | None = None             # dernière réponse brute, pour comprendre un échec
+    raw: str | None = None             # last raw response, for diagnosing failures
 
     @property
     def technical_failure(self) -> bool:
-        """Échec sans la moindre réponse du modèle (injoignable, délai dépassé) : distinct d'une réponse invalide."""
+        """Failure without any model response (unreachable, timeout): distinct from an invalid response."""
         return not self.ok and self.raw is None
 
     def to_dict(self) -> dict:
-        """Forme JSON, pour recalculer les résultats plus tard sans réinterroger le modèle."""
+        """JSON form, to rescore results later without calling the model again."""
         data = asdict(self)
         data["evaluation"] = self.evaluation.model_dump() if self.evaluation else None
         return data
@@ -48,11 +48,11 @@ def evaluate_article(
     max_attempts: int,
     article_id: int = 0,
 ) -> EvalRecord:
-    """Appelle le modèle et valide la réponse.
+    """Call the model and validate the response.
 
-    Avec ``temperature`` à 0, renvoyer la même requête redonnerait la même réponse invalide. À chaque
-    nouvel essai, on ajoute donc la réponse fautive et l'erreur constatée pour demander une correction.
-    Un échec technique (``LLMError``) est réessayé à l'identique.
+    With ``temperature`` set to 0, resending the exact same request would produce the same invalid
+    response. On each retry, we therefore append the faulty response and the error message to ask
+    for a correction. A technical failure (``LLMError``) is retried unchanged.
     """
     started = time.monotonic()
     conversation = list(messages)
@@ -77,8 +77,8 @@ def evaluate_article(
                 {"role": "assistant", "content": raw},
                 {
                     "role": "user",
-                    "content": f"Ta réponse n'est pas valide : {error}. Réponds à nouveau, uniquement par "
-                    "l'objet JSON conforme au format demandé.",
+                    "content": f"Your response is invalid: {error}. Respond again using only "
+                    "the JSON object matching the requested format.",
                 },
             ]
             continue

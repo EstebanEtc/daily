@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-/** Valeur retardée : ne change qu'après ``delayMs`` sans nouvelle modification (saisie de recherche). */
+/** Debounced value: updates only after ``delayMs`` without further changes (search input). */
 export function useDebounced<T>(value: T, delayMs: number): T {
   const [debounced, setDebounced] = useState(value);
   useEffect(() => {

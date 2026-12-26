@@ -1,6 +1,6 @@
 import type { FeedStatus, Period } from "../api/types";
 
-/** Routage minimal par adresse (#/feed?source=3&unread=1...) : le bouton « retour » et le rechargement fonctionnent. */
+/** Minimal hash routing (#/feed?source=3&unread=1...): back button and reloads work. */
 export type Page = "feed" | "sources" | "discover" | "daily" | "settings";
 
 export interface Route {
@@ -39,7 +39,7 @@ export function parseHash(hash: string): Route {
 
   const page = PAGES.find((candidate) => candidate === path) ?? "feed";
   const sourceId = positiveInt(params.get("source"));
-  const folderId = sourceId === undefined ? positiveInt(params.get("folder")) : undefined;  // la source prime sur le dossier
+  const folderId = sourceId === undefined ? positiveInt(params.get("folder")) : undefined;  // source takes precedence over folder
   const period = PERIODS.find((candidate) => candidate === params.get("period"));
   const status = page === "feed" ? STATUSES.find((candidate) => candidate === params.get("status")) : undefined;
   const category = params.get("category")?.trim() || undefined;
@@ -83,14 +83,14 @@ export function toHash(route: Route): string {
   return query ? `#/${route.page}?${query}` : `#/${route.page}`;
 }
 
-/** Clé identifiant le contenu de la liste FEED : change quand la liste doit être rechargée depuis le début. */
+/** Key identifying the contents of the FEED list: changes when the list must reload from the start. */
 export function feedKey(route: Route): string {
   return JSON.stringify([
     route.sourceId, route.folderId, route.category, route.status, route.unread, route.favorites, route.period, route.q.trim(), route.duplicates,
   ]);
 }
 
-/** Clé identifiant le contenu de la liste DISCOVER. */
+/** Key identifying the contents of the DISCOVER list. */
 export function discoverKey(route: Route): string {
   return JSON.stringify([
     route.category, route.selectedOn, route.sourceId, route.unread, route.favorites, route.period, route.q.trim(),

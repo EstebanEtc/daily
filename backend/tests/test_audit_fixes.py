@@ -1,4 +1,4 @@
-"""Tests de validation des correctifs issus de l'audit."""
+"""Validation tests for security and reliability fixes from the audit."""
 from __future__ import annotations
 
 import sys
@@ -30,7 +30,7 @@ def test_csrf_blocks_bodyless_mutations_from_foreign_origin_or_referer(api):
     assert api.post("/api/daily/generate", headers={"origin": "null"}).status_code == 403
     assert api.post("/api/daily/generate", headers={"sec-fetch-site": "cross-site"}).status_code == 403
     assert api.post("/api/runs/collect", headers={"referer": "https://evil.example/page"}).status_code == 403
-    # Requête légitime depuis l'interface locale : autorisée
+    # Legitimate request from the local UI: allowed
     assert api.post("/api/daily/generate", headers={"origin": "http://127.0.0.1:8000", "sec-fetch-site": "same-origin"}).status_code == 200
 
 
@@ -64,23 +64,23 @@ def test_ssrf_guard_rejects_local_and_private_urls(api, bad_url):
     assert is_public_url(bad_url) is False
     client, _ = make_client({})
     res = fetch_feed(client, bad_url, sleep=lambda _: None)
-    assert res.status == "error" and "refusée" in (res.error or "")
+    assert res.status == "error" and "rejected" in (res.error or "")
     assert api.post("/api/sources/preview", json={"url": bad_url}).status_code == 422
     assert api.post("/api/sources", json={"feed_url": bad_url, "name": "Bad"}).status_code == 422
 
 
 def test_fetch_feed_streams_and_aborts_above_max_feed_bytes():
     oversized = b"x" * (MAX_FEED_BYTES + 1024)
-    client, _ = make_client({"https://exemple.org/big.xml": ok(oversized)})
-    res = fetch_feed(client, "https://exemple.org/big.xml", sleep=lambda _: None)
-    assert res.status == "error" and res.error == "flux trop volumineux"
+    client, _ = make_client({"https://example.org/big.xml": ok(oversized)})
+    res = fetch_feed(client, "https://example.org/big.xml", sleep=lambda _: None)
+    assert res.status == "error" and res.error == "feed too large"
 
 
 def test_title_similarity_clusters_near_duplicates_without_false_positives(db):
-    sid = add_source(db, "Presse")
-    t1 = "Un accord historique signé à Genève sur le climat"
-    t2 = "Accord historique signé à Genève sur le climat"
-    t3 = "Découverte majeure en physique quantique au CERN"
+    sid = add_source(db, "Press")
+    t1 = "A historic climate agreement signed in Geneva today"
+    t2 = "Historic climate agreement signed in Geneva today"
+    t3 = "Major breakthrough in quantum physics announced at CERN"
     a1 = add_article(db, sid, "a1", title=t1, published=hours_ago(3))
     a2 = add_article(db, sid, "a2", title=t2, published=hours_ago(1))
     a3 = add_article(db, sid, "a3", title=t3, published=hours_ago(1))

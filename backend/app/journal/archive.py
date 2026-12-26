@@ -1,4 +1,4 @@
-"""Lecture des numéros DAILY en base et écriture des journaux HTML dans le dossier d'archives."""
+"""Read DAILY issues from the database and write HTML briefings to the archive directory."""
 from __future__ import annotations
 
 import sqlite3
@@ -42,7 +42,7 @@ def list_issues(connection: sqlite3.Connection, limit: int = 60) -> list[dict]:
 
 
 def load_issue(connection: sqlite3.Connection, issue_id: int) -> dict | None:
-    """Charge un numéro figé complet (avec l'état lu/favori courant de chaque article)."""
+    """Load a full frozen issue (with the current read/favorite state of each article)."""
     issue = connection.execute(
         "SELECT id, issue_date, revision, html_path, exported_path, generated_at FROM daily_issues WHERE id = ?",
         (issue_id,),
@@ -111,10 +111,10 @@ def load_issue(connection: sqlite3.Connection, issue_id: int) -> dict | None:
 
 
 def write_issue_archive(connection: sqlite3.Connection, issue_id: int, archive_dir: Path) -> Path:
-    """Écrit le HTML autonome du numéro et met à jour ``index.html`` dans ``archive_dir``."""
+    """Write the standalone HTML for an issue and update ``index.html`` in ``archive_dir``."""
     issue = load_issue(connection, issue_id)
     if issue is None:
-        raise ValueError(f"numéro {issue_id} introuvable")
+        raise ValueError(f"issue {issue_id} not found")
     archive_dir.mkdir(parents=True, exist_ok=True)
     filename = issue_filename(issue["issue_date"], issue["revision"])
     target = archive_dir / filename
@@ -137,7 +137,7 @@ def generate_daily_issue(
     run_id: int | None = None,
     archive_dir: Path | None = None,
 ) -> dict | None:
-    """Sélectionne, fige en base et génère le journal HTML du jour. Retourne ``None`` si aucun article n'est retenu."""
+    """Select, freeze in DB, and generate the HTML briefing for the day. Returns ``None`` if no articles are selected."""
     selection = select_daily_candidates(connection, settings, issue_date=issue_date, now=now)
     if selection.total_items == 0:
         return None

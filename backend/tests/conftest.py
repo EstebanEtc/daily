@@ -1,4 +1,4 @@
-"""Fixtures communes : base SQLite en mémoire, schéma appliqué, catégories chargées."""
+"""Shared fixtures: in-memory SQLite database, schema migrated, categories loaded."""
 from pathlib import Path
 
 import pytest
@@ -18,12 +18,12 @@ def db():
     connection.close()
 
 
-def add_article(db, url_hash, title="Titre", published_at=None, cluster_id=None, description=None):
-    """Insère un article minimal et retourne son id."""
+def add_article(db, url_hash, title="Title", published_at=None, cluster_id=None, description=None):
+    """Insert a minimal article and return its id."""
     cursor = db.execute(
         "INSERT INTO articles (url_hash, canonical_url, title, description, published_at, cluster_id)"
         " VALUES (?, ?, ?, ?, ?, ?)",
-        (url_hash, f"https://exemple.org/{url_hash}", title, description, published_at, cluster_id),
+        (url_hash, f"https://example.org/{url_hash}", title, description, published_at, cluster_id),
     )
     db.commit()
     return cursor.lastrowid
@@ -34,13 +34,13 @@ def add_article(db, url_hash, title="Titre", published_at=None, cluster_id=None,
 
 @pytest.fixture
 def feed_routes():
-    """Flux simulés servis à l'application : URL -> httpx.Response, exception ou fonction(request)."""
+    """Mock feeds served to the app: URL -> httpx.Response, exception, or callable(request)."""
     return {}
 
 
 @pytest.fixture
 def llm():
-    """Faux modèle (jamais de vrai Ollama dans les tests) ; modifiable : ``llm.reachable``, ``llm.responder``..."""
+    """Fake model (never a real Ollama in tests); mutable: ``llm.reachable``, ``llm.responder``..."""
     from fake_llm import FakeProvider
 
     return FakeProvider()
@@ -48,7 +48,7 @@ def llm():
 
 @pytest.fixture
 def api(tmp_path, feed_routes, llm):
-    """Client de test de l'API, sur une base temporaire, un faux accès réseau et un faux modèle."""
+    """API test client backed by a temp database, mock HTTP client, and fake model."""
     from fastapi.testclient import TestClient
 
     from app.core.config import load_settings

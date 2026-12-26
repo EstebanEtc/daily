@@ -14,24 +14,24 @@ export function summarizeRun(run: RunOut): string {
   const evalOnly = run.feeds_total === 0;
   if (run.status === "cancelled") {
     return run.articles_evaluated > 0
-      ? `Annulé · ${plural(run.articles_evaluated, "article évalué", "articles évalués")}.`
-      : "Exécution annulée.";
+      ? `Cancelled · ${plural(run.articles_evaluated, "article evaluated", "articles evaluated")}.`
+      : "Run cancelled.";
   }
   if (run.status === "failed") {
-    const what = evalOnly ? "de l'évaluation" : "de la collecte";
-    return `Échec ${what}${run.error ? ` : ${run.error}` : ""}.`;
+    const what = evalOnly ? "Evaluation" : "Collection";
+    return `${what} failed${run.error ? `: ${run.error}` : ""}.`;
   }
   if (evalOnly) {
-    if (run.articles_evaluated === 0) return "Aucun article à évaluer";
-    const rel = `${run.articles_relevant} pertinent${run.articles_relevant > 1 ? "s" : ""}`;
-    return `${plural(run.articles_evaluated, "article évalué", "articles évalués")} (${rel})`;
+    if (run.articles_evaluated === 0) return "No articles to evaluate";
+    const rel = `${run.articles_relevant} relevant`;
+    return `${plural(run.articles_evaluated, "article evaluated", "articles evaluated")} (${rel})`;
   }
-  const news = run.articles_new > 0 ? plural(run.articles_new, "nouvel article", "nouveaux articles") : "Rien de nouveau";
+  const news = run.articles_new > 0 ? plural(run.articles_new, "new article", "new articles") : "Nothing new";
   const parts = [news];
-  if (run.feeds_failed > 0) parts.push(plural(run.feeds_failed, "source en échec", "sources en échec"));
+  if (run.feeds_failed > 0) parts.push(plural(run.feeds_failed, "failed source", "failed sources"));
   if (run.articles_evaluated > 0) {
-    const rel = `${run.articles_relevant} pertinent${run.articles_relevant > 1 ? "s" : ""}`;
-    parts.push(`${run.articles_evaluated} évalué${run.articles_evaluated > 1 ? "s" : ""} (${rel})`);
+    const rel = `${run.articles_relevant} relevant`;
+    parts.push(`${run.articles_evaluated} evaluated (${rel})`);
   }
   if (run.note) parts.push(run.note);
   return parts.join(" · ");
@@ -45,8 +45,8 @@ function runIdOf(detail: unknown): number | null {
 }
 
 /**
- * Lance une collecte et/ou une évaluation en arrière-plan et la suit jusqu'à sa fin.
- * Si une exécution est déjà en cours (409), suit celle-là au lieu d'en démarrer une autre.
+ * Starts a collection and/or evaluation run in the background and polls until finished.
+ * If a run is already in progress (409), follows that one instead of starting another.
  */
 export function useCollect(onFinished: (run: RunOut) => void, pollIntervalMs = 1000) {
   const [state, setState] = useState<CollectState>({ phase: "idle", run: null, message: null });
@@ -120,7 +120,7 @@ export function useCollect(onFinished: (run: RunOut) => void, pollIntervalMs = 1
     try {
       await api.cancelRun(runId);
     } catch {
-      /* si elle vient de se terminer, le prochain polling fermera l'état */
+      /* if it just finished, the next poll will clear the state */
     }
   }, [state.run?.id]);
 

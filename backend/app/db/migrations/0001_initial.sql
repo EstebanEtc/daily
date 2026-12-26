@@ -1,12 +1,12 @@
--- 0001_initial.sql : modèle de données DAILY (V1)
+-- 0001_initial.sql: DAILY data model (V1)
 --
--- Conventions :
---   * Toutes les dates sont en UTC, format ISO-8601 « 2026-11-22T07:30:00Z ».
---   * Booléens = INTEGER 0/1.
---   * Un article = UNE ligne dans `articles`, quels que soient les flux qui le publient.
---   * Les résultats IA (ai_evaluations), vos décisions (article_overrides) et l'état de
---     lecture/favoris (article_state) sont dans des tables séparées : une réévaluation
---     ou la régénération d'un journal ne touche jamais aux deux autres.
+-- Conventions:
+--   * All timestamps are UTC in ISO-8601 format "2026-11-22T07:30:00Z".
+--   * Booleans = INTEGER 0/1.
+--   * One article = ONE row in `articles`, regardless of how many feeds publish it.
+--   * AI results (ai_evaluations), user overrides (article_overrides), and read/favorite
+--     state (article_state) live in separate tables: re-evaluating or regenerating a
+--     briefing never touches the other two.
 
 -- ---------------------------------------------------------------- Sources
 
@@ -24,8 +24,8 @@ CREATE TABLE sources (
     folder_id             INTEGER REFERENCES folders(id) ON DELETE SET NULL,
     language              TEXT,                         -- 'fr', 'en'...
     is_active             INTEGER NOT NULL DEFAULT 1,
-    archived_at           TEXT,                         -- « supprimer » = archiver
-    etag                  TEXT,                         -- GET conditionnel
+    archived_at           TEXT,                         -- "delete" = archive
+    etag                  TEXT,                         -- conditional GET
     last_modified         TEXT,
     last_fetched_at       TEXT,
     last_status           TEXT,
@@ -33,7 +33,7 @@ CREATE TABLE sources (
     created_at            TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
 );
 
--- ---------------------------------------------------------------- Exécutions
+-- ---------------------------------------------------------------- Runs
 
 CREATE TABLE pipeline_runs (
     id                  INTEGER PRIMARY KEY,
@@ -41,7 +41,7 @@ CREATE TABLE pipeline_runs (
                         CHECK (triggered_by IN ('manual','scheduled')),
     status              TEXT NOT NULL DEFAULT 'running'
                         CHECK (status IN ('running','succeeded','failed','cancelled')),
-    stage               TEXT,                           -- étape en cours (suivi de progression)
+    stage               TEXT,                           -- current stage (progress tracking)
     started_at          TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
     finished_at         TEXT,
     feeds_total         INTEGER NOT NULL DEFAULT 0,
@@ -69,8 +69,8 @@ CREATE TABLE fetch_logs (
 
 -- ---------------------------------------------------------------- Articles
 
--- Un « sujet » regroupe des articles qui traitent du même événement.
--- Règle : l'article représentant est le plus récemment paru (voir v_article_representative).
+-- A "story cluster" groups articles covering the same event.
+-- Rule: the representative article is the most recently published (see v_article_representative).
 CREATE TABLE story_clusters (
     id          INTEGER PRIMARY KEY,
     created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
@@ -78,29 +78,29 @@ CREATE TABLE story_clusters (
 
 CREATE TABLE articles (
     id                INTEGER PRIMARY KEY,
-    url_hash          TEXT NOT NULL UNIQUE,             -- sha256 de l'URL canonique
+    url_hash          TEXT NOT NULL UNIQUE,             -- sha256 of canonical URL
     canonical_url     TEXT NOT NULL,
-    title             TEXT NOT NULL,                    -- original, jamais réécrit
-    description       TEXT,                             -- original, tel que fourni par le flux
-    content_text      TEXT,                             -- extrait à la demande uniquement
+    title             TEXT NOT NULL,                    -- original, never rewritten
+    description       TEXT,                             -- original, as provided by the feed
+    content_text      TEXT,                             -- extracted on demand only
     author            TEXT,
     language          TEXT,
-    published_at      TEXT,                             -- UTC ISO-8601 (peut être inconnu)
+    published_at      TEXT,                             -- UTC ISO-8601 (may be unknown)
     first_seen_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
     prefilter_status  TEXT NOT NULL DEFAULT 'pending'
                       CHECK (prefilter_status IN ('pending','passed','rejected')),
     prefilter_reason  TEXT,
     cluster_id        INTEGER REFERENCES story_clusters(id) ON DELETE SET NULL,
     dedup_method      TEXT CHECK (dedup_method IN ('url','title_exact','title_similar','embedding')),
-    dedup_score       REAL                              -- similarité 0-1, pour recalibrer le seuil
+    dedup_score       REAL                              -- similarity 0-1, for threshold recalibration
 );
 
 CREATE INDEX idx_articles_published ON articles(published_at DESC);
 CREATE INDEX idx_articles_cluster   ON articles(cluster_id);
 CREATE INDEX idx_articles_prefilter ON articles(prefilter_status);
 
--- Un même article peut arriver par plusieurs flux (ex. Nature) : une seule ligne
--- dans `articles`, plusieurs liens ici.
+-- The same article can arrive via multiple feeds (e.g., Nature): one row
+-- in `articles`, multiple links here.
 CREATE TABLE article_sources (
     article_id  INTEGER NOT NULL REFERENCES articles(id),
     source_id   INTEGER NOT NULL REFERENCES sources(id),
@@ -110,10 +110,10 @@ CREATE TABLE article_sources (
 );
 CREATE INDEX idx_article_sources_source ON article_sources(source_id);
 
--- ---------------------------------------------------------------- Catégories
+-- ---------------------------------------------------------------- Categories
 
--- Remplie depuis config/categories.toml (voir app/db/seed.py).
--- daily_section NULL = thème sans rubrique DAILY (visible dans DISCOVER seulement).
+-- Populated from config/categories.toml (see app/db/seed.py).
+-- daily_section NULL = topic without a DAILY section (visible in DISCOVER only).
 CREATE TABLE categories (
     key            TEXT PRIMARY KEY,
     label          TEXT NOT NULL,
@@ -122,17 +122,17 @@ CREATE TABLE categories (
                    ('world','physics_mathematics','scientific_breakthroughs','something_different'))
 );
 
--- ---------------------------------------------------------------- Résultats IA
+-- ---------------------------------------------------------------- AI results
 
 CREATE TABLE editorial_profiles (
     id          INTEGER PRIMARY KEY,
     version     INTEGER NOT NULL UNIQUE,
-    content     TEXT NOT NULL,                          -- centres d'intérêt injectés dans le prompt
+    content     TEXT NOT NULL,                          -- user interests injected into prompt
     is_active   INTEGER NOT NULL DEFAULT 0,
     created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
 );
 
--- Historique complet : une réévaluation ajoute une ligne et retire is_current à l'ancienne.
+-- Full history: a re-evaluation inserts a new row and clears is_current on the old one.
 CREATE TABLE ai_evaluations (
     id                INTEGER PRIMARY KEY,
     article_id        INTEGER NOT NULL REFERENCES articles(id),
@@ -144,10 +144,10 @@ CREATE TABLE ai_evaluations (
     category_key      TEXT REFERENCES categories(key),
     relevance_score   INTEGER CHECK (relevance_score  BETWEEN 0 AND 10),
     importance_score  INTEGER CHECK (importance_score BETWEEN 0 AND 10),
-    relevant          INTEGER,                          -- calculés par l'application
-    daily             INTEGER,                          --   (scores + seuils de settings.toml)
-    reason            TEXT,                             -- justification éditoriale courte
-    raw_response      TEXT,                             -- réponse brute du modèle, conservée
+    relevant          INTEGER,                          -- computed by the application
+    daily             INTEGER,                          --   (scores + settings.toml thresholds)
+    reason            TEXT,                             -- short editorial justification
+    raw_response      TEXT,                             -- raw model response, preserved
     error             TEXT,
     attempts          INTEGER NOT NULL DEFAULT 1,
     latency_ms        INTEGER,
@@ -157,9 +157,9 @@ CREATE TABLE ai_evaluations (
 CREATE UNIQUE INDEX one_current_evaluation ON ai_evaluations(article_id) WHERE is_current = 1;
 CREATE INDEX idx_evaluations_created ON ai_evaluations(created_at DESC);
 
--- ---------------------------------------------------------------- Décisions de l'utilisateur
+-- ---------------------------------------------------------------- User decisions
 
--- NULL = « pas de décision manuelle, on suit l'IA ». Jamais écrasée par une réévaluation.
+-- NULL = "no manual override, follow the AI". Never overwritten by a re-evaluation.
 CREATE TABLE article_overrides (
     article_id    INTEGER PRIMARY KEY REFERENCES articles(id),
     relevant      INTEGER,
@@ -176,11 +176,11 @@ CREATE TABLE article_state (
     favorited_at  TEXT
 );
 
--- ---------------------------------------------------------------- Journaux DAILY
+-- ---------------------------------------------------------------- DAILY issues
 
 CREATE TABLE daily_issues (
     id            INTEGER PRIMARY KEY,
-    issue_date    TEXT NOT NULL,                        -- 'YYYY-MM-DD' (date locale du numéro)
+    issue_date    TEXT NOT NULL,                        -- 'YYYY-MM-DD' (local issue date)
     revision      INTEGER NOT NULL DEFAULT 1,
     run_id        INTEGER REFERENCES pipeline_runs(id) ON DELETE SET NULL,
     html_path     TEXT,
@@ -189,7 +189,7 @@ CREATE TABLE daily_issues (
     UNIQUE (issue_date, revision)
 );
 
--- Instantané figé : réévaluer un article plus tard ne modifie jamais un ancien numéro.
+-- Frozen snapshot: re-evaluating an article later never modifies an older issue.
 CREATE TABLE daily_issue_items (
     issue_id         INTEGER NOT NULL REFERENCES daily_issues(id) ON DELETE CASCADE,
     article_id       INTEGER NOT NULL REFERENCES articles(id),
@@ -200,7 +200,7 @@ CREATE TABLE daily_issue_items (
     PRIMARY KEY (issue_id, article_id)
 );
 
--- ---------------------------------------------------------------- Réglages modifiables depuis l'UI
+-- ---------------------------------------------------------------- UI-editable settings
 
 CREATE TABLE app_settings (
     key         TEXT PRIMARY KEY,
@@ -208,7 +208,7 @@ CREATE TABLE app_settings (
     updated_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
 );
 
--- ---------------------------------------------------------------- Recherche plein texte (FTS5)
+-- ---------------------------------------------------------------- Full-text search (FTS5)
 
 CREATE VIRTUAL TABLE articles_fts USING fts5(
     title, description, content_text,
@@ -233,10 +233,10 @@ CREATE TRIGGER articles_fts_update AFTER UPDATE OF title, description, content_t
     VALUES (new.id, new.title, new.description, new.content_text);
 END;
 
--- ---------------------------------------------------------------- Vues
+-- ---------------------------------------------------------------- Views
 
--- Représentant d'un sujet = l'article paru le plus récemment (à égalité : id le plus élevé).
--- Un article sans cluster est son propre représentant.
+-- Topic representative = most recently published article (tie-breaker: highest id).
+-- An article without a cluster is its own representative.
 CREATE VIEW v_article_representative AS
 SELECT a.id AS article_id
 FROM articles a
@@ -248,8 +248,8 @@ WHERE a.cluster_id IS NULL
         LIMIT 1
    );
 
--- Valeurs effectives : décision manuelle si elle existe, sinon résultat IA courant.
--- Un article retenu dans DAILY est toujours considéré comme pertinent.
+-- Effective values: manual override if present, otherwise current AI result.
+-- An article selected for DAILY is always considered relevant.
 CREATE VIEW v_article_effective AS
 SELECT
     a.id AS article_id,

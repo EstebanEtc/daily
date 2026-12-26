@@ -42,10 +42,10 @@ def test_round_robin_across_sources_ignores_old_and_undated(populated):
     db, ids = populated
     sample = select_sample(db, 8, days=14, now=NOW)
     assert len(sample) == len(set(sample)) == 8
-    assert [source_of(db, i) for i in sample].count("B") == 3      # B est épuisée, A complète
+    assert [source_of(db, i) for i in sample].count("B") == 3      # B exhausted, A fills the rest
     assert [source_of(db, i) for i in sample].count("A") == 5
     assert not set(sample) & set(ids["C_old"] + ids["C_undated"])
-    assert [source_of(db, i) for i in sample[:4]] == ["A", "B", "A", "B"]  # alternance
+    assert [source_of(db, i) for i in sample[:4]] == ["A", "B", "A", "B"]  # round-robin
 
 
 def test_count_larger_than_available_returns_everything_eligible(populated):
@@ -83,8 +83,8 @@ def test_sample_and_labels_files_roundtrip(tmp_path):
     assert load_sample(sample_file) == [3, 1, 2]
     save_label(labels_file, 3, "d")
     save_label(labels_file, 1, "n")
-    save_label(labels_file, 3, "r")                      # une réponse peut être corrigée
-    assert load_labels(labels_file) == {3: "r", 1: "n"}  # clés restaurées en entiers
+    save_label(labels_file, 3, "r")                      # label can be corrected
+    assert load_labels(labels_file) == {3: "r", 1: "n"}  # keys restored as ints
     remove_label(labels_file, 1)
     assert load_labels(labels_file) == {3: "r"}
     assert not list(labels_file.parent.glob("*.tmp"))
@@ -97,7 +97,7 @@ def test_invalid_label_is_rejected(tmp_path):
 
 def test_review_queue_keeps_sample_order_and_only_the_requested_label():
     sample = [5, 3, 9, 1, 7]
-    labels = {1: "d", 3: "d", 5: "n", 9: "d", 99: "d"}   # 99 : étiqueté mais hors de l'échantillon
+    labels = {1: "d", 3: "d", 5: "n", 9: "d", 99: "d"}   # 99: labeled but outside sample
     assert review_queue(sample, labels, "d") == [3, 9, 1]
     assert review_queue(sample, labels, "n") == [5]
     assert review_queue(sample, labels, "r") == []

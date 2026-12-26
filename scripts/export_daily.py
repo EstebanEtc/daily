@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Synchronise les journaux DAILY archivés et index.html vers le dossier iCloud configuré.
+"""Sync archived DAILY issues and index.html to the configured iCloud folder.
 
-Usage (environnement virtuel actif) :
-    python scripts/export_daily.py           # copie tous les numéros + index.html vers [export] icloud_dir
-    python scripts/export_daily.py --check   # vérifie uniquement le chemin iCloud configuré
+Usage (virtual environment active):
+    python scripts/export_daily.py           # copy all issues + index.html to [export] icloud_dir
+    python scripts/export_daily.py --check   # only check the configured iCloud path
 """
 import argparse
 import sys
@@ -19,19 +19,19 @@ from app.core.config import resolve_path  # noqa: E402
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Exporte les journaux DAILY vers iCloud Drive.")
-    parser.add_argument("--check", action="store_true", help="vérifie seulement la configuration iCloud")
+    parser = argparse.ArgumentParser(description="Export DAILY issues to iCloud Drive.")
+    parser.add_argument("--check", action="store_true", help="only check the iCloud configuration")
     arguments = parser.parse_args()
 
     settings = load_settings()
     icloud_dir = configured_icloud_dir(settings)
     if icloud_dir is None:
-        print("✗ [export] icloud_dir n'est pas configuré (ajoutez-le dans config/settings.local.toml).")
+        print("✗ [export] icloud_dir is not configured (add it in config/settings.local.toml).")
         return 1
 
     if arguments.check:
         exists = icloud_dir.exists()
-        print(f"Dossier iCloud configuré : {icloud_dir} ({'existant' if exists else 'sera créé au premier export'})")
+        print(f"Configured iCloud folder: {icloud_dir} ({'exists' if exists else 'will be created on first export'})")
         return 0
 
     connection = connect(resolve_path(settings["paths"]["database"]))
@@ -39,9 +39,9 @@ def main() -> int:
         migrate(connection)
         copied, error = export_all_to_icloud(connection, settings)
         if error:
-            print(f"✗ Export interrompu ({copied} fichier(s) copié(s)) : {error}")
+            print(f"✗ Export interrupted ({copied} file(s) copied): {error}")
             return 1
-        print(f"✓ {copied} numéro(s) et index.html exportés vers {icloud_dir}")
+        print(f"✓ {copied} issue(s) and index.html exported to {icloud_dir}")
         return 0
     finally:
         connection.close()

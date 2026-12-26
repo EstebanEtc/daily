@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Crée / met à jour la base SQLite et synchronise les catégories.
+"""Create / migrate the SQLite database and sync categories.
 
-Usage (depuis la racine du projet, environnement virtuel actif) :
+Usage (from project root, virtual environment active):
     python scripts/init_db.py
 """
 import sys
@@ -22,8 +22,8 @@ def main() -> None:
     version = migrate(connection)
     sync_categories(connection, load_categories())
     count = connection.execute("SELECT COUNT(*) FROM categories").fetchone()[0]
-    print(f"Base : {db_path}")
-    print(f"Schéma à la version {version} ; {count} catégories synchronisées.")
+    print(f"Database: {db_path}")
+    print(f"Schema at version {version}; {count} categories synced.")
 
 
 if __name__ == "__main__":

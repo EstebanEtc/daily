@@ -1,6 +1,5 @@
 import type { AiStatus, Counts, FolderOut, SourceOut } from "../api/types";
 import type { CollectState } from "../hooks/useCollect";
-import { plural } from "../lib/format";
 import { DEFAULT_ROUTE, toHash, type Route } from "../lib/route";
 
 interface SidebarProps {
@@ -18,19 +17,19 @@ interface SidebarProps {
 }
 
 function Badge({ count }: { count: number | undefined }) {
-  return count ? <span className="badge" aria-label={`${count} non lus`}>{count}</span> : null;
+  return count ? <span className="badge" aria-label={`${count} unread`}>{count}</span> : null;
 }
 
 function runLabel(collect: CollectState): string {
-  if (collect.phase !== "running") return "Recherche d'articles";
+  if (collect.phase !== "running") return "Fetch articles";
   const run = collect.run;
   if (run?.stage === "evaluate") {
     return run.articles_to_evaluate > 0
-      ? `Évaluation… ${run.articles_evaluated}/${run.articles_to_evaluate}`
-      : "Évaluation…";
+      ? `Evaluating… ${run.articles_evaluated}/${run.articles_to_evaluate}`
+      : "Evaluating…";
   }
   const progress = run && run.feeds_total > 0 ? ` ${run.feeds_done}/${run.feeds_total}` : "";
-  return `Recherche…${progress}`;
+  return `Fetching…${progress}`;
 }
 
 export function Sidebar({
@@ -51,7 +50,7 @@ export function Sidebar({
         onClick={onNavigate}
       >
         <span className="label">{source.name}</span>
-        {source.last_status === "error" && <span className="warn" title="La dernière collecte de cette source a échoué" aria-label="en échec">⚠</span>}
+        {source.last_status === "error" && <span className="warn" title="The last fetch for this source failed" aria-label="failed">⚠</span>}
         <Badge count={counts?.sources[String(source.id)]} />
       </a>
     </li>
@@ -69,8 +68,8 @@ export function Sidebar({
           {runLabel(collect)}
         </button>
         {running && collect.run && (
-          <button type="button" className="cancel-run" onClick={onCancelRun} aria-label="Annuler l'exécution en cours">
-            Annuler
+          <button type="button" className="cancel-run" onClick={onCancelRun} aria-label="Cancel current run">
+            Cancel
           </button>
         )}
       </div>
@@ -81,20 +80,20 @@ export function Sidebar({
       {aiStatus && (
         <div className="ai-status">
           {!aiStatus.ollama.reachable ? (
-            <span className="warn" title={aiStatus.ollama.error ?? undefined}>IA : Ollama arrêté</span>
+            <span className="warn" title={aiStatus.ollama.error ?? undefined}>AI: Ollama offline</span>
           ) : !aiStatus.ollama.model_installed ? (
-            <span className="warn" title={aiStatus.ollama.error ?? undefined}>IA : modèle manquant</span>
+            <span className="warn" title={aiStatus.ollama.error ?? undefined}>AI: missing model</span>
           ) : aiStatus.pending > 0 ? (
             <>
-              <span>IA : {plural(aiStatus.pending, "à évaluer")}</span>
+              <span>AI: {aiStatus.pending} to evaluate</span>
               {!running && (
                 <button type="button" className="link-button" onClick={onEvaluate}>
-                  Évaluer
+                  Evaluate
                 </button>
               )}
             </>
           ) : (
-            <span className="muted">IA prête ({aiStatus.ollama.model})</span>
+            <span className="muted">AI ready ({aiStatus.ollama.model})</span>
           )}
         </div>
       )}
@@ -128,7 +127,7 @@ export function Sidebar({
               aria-current={noScope && !route.favorites ? "page" : undefined}
               onClick={onNavigate}
             >
-              <span className="label">Tous les articles</span>
+              <span className="label">All articles</span>
             </a>
           </li>
           <li>
@@ -137,7 +136,7 @@ export function Sidebar({
               aria-current={noScope && route.favorites ? "page" : undefined}
               onClick={onNavigate}
             >
-              <span className="label">Favoris</span>
+              <span className="label">Favorites</span>
               {counts && counts.favorites > 0 && <span className="count">{counts.favorites}</span>}
             </a>
           </li>
@@ -146,7 +145,7 @@ export function Sidebar({
         {folders.map((folder) => {
           const inFolder = sources.filter((source) => source.folder_id === folder.id);
           return (
-            <section key={folder.id} aria-label={`Dossier ${folder.name}`}>
+            <section key={folder.id} aria-label={`Folder ${folder.name}`}>
               <a
                 className="folder"
                 href={toHash({ ...DEFAULT_ROUTE, folderId: folder.id })}
@@ -162,8 +161,8 @@ export function Sidebar({
         })}
 
         {unfiled.length > 0 && (
-          <section aria-label="Sources sans dossier">
-            {folders.length > 0 && <h2 className="folder-title">Autres sources</h2>}
+          <section aria-label="Unfiled sources">
+            {folders.length > 0 && <h2 className="folder-title">Unfiled</h2>}
             <ul>{unfiled.map(sourceLink)}</ul>
           </section>
         )}
@@ -171,10 +170,10 @@ export function Sidebar({
 
       <div className="sidebar-footer">
         <a className="manage" href="#/sources" aria-current={route.page === "sources" ? "page" : undefined} onClick={onNavigate}>
-          Gérer les sources
+          Manage sources
         </a>
         <a href="#/settings" aria-current={route.page === "settings" ? "page" : undefined} onClick={onNavigate}>
-          Réglages et profil
+          Settings
         </a>
       </div>
     </aside>

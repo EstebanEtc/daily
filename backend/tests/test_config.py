@@ -5,11 +5,11 @@ VALID_SECTIONS = {"world", "physics_mathematics", "scientific_breakthroughs", "s
 
 def test_settings_have_expected_sections():
     defaults = _read_toml(CONFIG_DIR / "settings.toml")
-    assert defaults["export"]["icloud_dir"] == ""      # non supposé dans la config par défaut : à configurer en local
+    assert defaults["export"]["icloud_dir"] == ""      # not assumed in default config: set locally
     settings = load_settings()
     for section in ("paths", "export", "server", "collector", "ollama", "selection", "daily", "dedup"):
         assert section in settings
-    assert settings["server"]["host"] == "127.0.0.1"  # jamais exposé sur le réseau
+    assert settings["server"]["host"] == "127.0.0.1"  # never exposed on the network
 
 
 def test_local_settings_override_defaults(tmp_path):

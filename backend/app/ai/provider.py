@@ -1,6 +1,6 @@
-"""Interface ``LLMProvider`` : le reste de l'application ne connaît JAMAIS Ollama directement.
+"""``LLMProvider`` interface: the rest of the application NEVER knows about Ollama directly.
 
-Remplacer Ollama par un autre moteur revient à écrire une autre classe qui respecte ce protocole.
+Replacing Ollama with another backend means writing another class matching this protocol.
 """
 from __future__ import annotations
 
@@ -26,16 +26,16 @@ class LLMProvider(Protocol):
     model: str
 
     def status(self) -> ProviderStatus:
-        """État du fournisseur (joignable, modèle installé). Ne lève jamais d'exception."""
+        """Provider status (reachable, model installed). Never raises."""
         ...
 
     def chat_json(self, messages: list[dict], schema: dict) -> ChatResult:
-        """Un appel avec sortie JSON contrainte par ``schema``. Lève ``LLMError`` en cas d'échec technique."""
+        """A single call with JSON output constrained by ``schema``. Raises ``LLMError`` on technical failure."""
         ...
 
 
 class OllamaProvider:
-    """Fournisseur basé sur l'application Ollama locale, configuré par la section [ollama] de settings.toml."""
+    """Provider backed by the local Ollama app, configured via [ollama] in settings.toml."""
 
     def __init__(self, settings: dict, client: OllamaClient | None = None, status_client: OllamaClient | None = None) -> None:
         self.model: str = settings["model"]
@@ -44,7 +44,7 @@ class OllamaProvider:
         self._client = client or OllamaClient(
             settings["host"], settings["request_timeout_seconds"], settings["num_ctx"], settings["keep_alive"]
         )
-        # État : réponse rapide attendue (Ollama arrêté = « connexion refusée » immédiate, pas 2 minutes d'attente).
+        # Status check: expect a fast reply (Ollama stopped = immediate connection refused, not a 2-minute wait).
         self._status_client = status_client or OllamaClient(settings["host"], 3, settings["num_ctx"], settings["keep_alive"])
 
     def close(self) -> None:
@@ -56,7 +56,7 @@ class OllamaProvider:
             installed = self._status_client.has_model(self.model)
         except OllamaError as error:
             return ProviderStatus(False, self.model, False, str(error))
-        return ProviderStatus(True, self.model, installed, None if installed else f"modèle absent : ollama pull {self.model}")
+        return ProviderStatus(True, self.model, installed, None if installed else f"missing model: ollama pull {self.model}")
 
     def chat_json(self, messages: list[dict], schema: dict) -> ChatResult:
         return self._client.chat_json(

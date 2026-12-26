@@ -1,1 +1,1 @@
-"""Seuils, scores et valeurs effectives (IA + décisions manuelles). Phases 4-5."""
+"""Thresholds, scores, and effective values (AI + manual overrides). Phases 4-5."""

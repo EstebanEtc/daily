@@ -1,4 +1,4 @@
-"""Verrou fichier inter-processus partagé entre l'API (PipelineManager) et le job planifié (daily_job.py)."""
+"""Inter-process file lock shared between the API (PipelineManager) and the scheduled job (daily_job.py)."""
 from __future__ import annotations
 
 import fcntl
@@ -7,7 +7,7 @@ from typing import IO
 
 
 class PipelineFileLock:
-    """Verrou non bloquant (``fcntl.flock``) adossé à ``daily_job.lock`` à côté de la base SQLite."""
+    """Non-blocking lock (``fcntl.flock``) backed by ``daily_job.lock`` next to the SQLite database."""
 
     def __init__(self, db_path: Path | str) -> None:
         self._in_memory = str(db_path) == ":memory:"

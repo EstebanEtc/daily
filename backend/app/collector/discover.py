@@ -1,4 +1,4 @@
-"""Autodécouverte de flux : retrouve l'adresse du flux RSS/Atom à partir d'une page HTML (<link rel="alternate">)."""
+"""Feed autodiscovery: finds RSS/Atom feed URLs from an HTML page (<link rel="alternate">)."""
 from __future__ import annotations
 
 from html.parser import HTMLParser
@@ -22,15 +22,15 @@ class _LinkCollector(HTMLParser):
 
 
 def discover_feed_urls(html: bytes, page_url: str) -> list[str]:
-    """Adresses de flux annoncées par la page, absolues, sans doublon, dans l'ordre de la page.
+    """Feed URLs advertised by the page: absolute, deduplicated, in document order.
 
-    Seuls les liens http(s) sont retenus ; la page est une donnée non fiable.
+    Only http(s) links are kept; page content is treated as untrusted input.
     """
     collector = _LinkCollector()
     try:
         collector.feed(html.decode("utf-8", errors="replace"))
         collector.close()
-    except Exception:  # HTML très cassé : on renvoie ce qui a été trouvé jusque-là
+    except Exception:  # severely broken HTML: return whatever was found so far
         pass
     found: list[str] = []
     for href in collector.feeds:

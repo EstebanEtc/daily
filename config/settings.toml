@@ -1,71 +1,71 @@
-# Réglages par défaut de DAILY. Vos réglages personnels : config/settings.local.toml
-# (ignoré par git), fusionné par-dessus ce fichier.
+# Default settings for DAILY. Personal overrides go in config/settings.local.toml
+# (gitignored), merged on top of this file.
 
 [paths]
-database = "data/daily.db"          # relatif à la racine du projet
-archive_dir = "data/archive"        # copie locale des journaux générés
-frontend_dist = "frontend/dist"     # interface compilée (python scripts/build_frontend.py)
+database = "data/daily.db"          # relative to project root
+archive_dir = "data/archive"        # local copy of generated briefings
+frontend_dist = "frontend/dist"     # built frontend (python scripts/build_frontend.py)
 
 [export]
-# Dossier d'export iCloud Drive. VIDE tant que non configuré (phase 6).
-# Exemple : "~/Library/Mobile Documents/com~apple~CloudDocs/DAILY"
+# iCloud Drive export folder. EMPTY until configured (phase 6).
+# Example: "~/Library/Mobile Documents/com~apple~CloudDocs/DAILY"
 icloud_dir = ""
 
 [server]
-host = "127.0.0.1"                  # ne jamais exposer sur le réseau
+host = "127.0.0.1"                  # never expose on the network
 port = 8000
 
 [collector]
-user_agent = "DAILY/0.1 (lecteur RSS personnel)"
+user_agent = "DAILY/0.1 (personal RSS reader)"
 request_timeout_seconds = 20
 max_articles_per_feed = 100
-max_retries = 2                     # nouvelles tentatives sur erreur réseau ou 5xx/429
-retry_backoff_seconds = 2           # attente avant chaque nouvelle tentative (x numéro)
+max_retries = 2                     # retries on network error or 5xx/429
+retry_backoff_seconds = 2           # wait before each retry (x attempt number)
 
 [ollama]
 host = "http://127.0.0.1:11434"
-model = "gemma4:e4b"                # retenu à l'issue de la phase 2b (2 s/article, JSON fiable)
+model = "gemma4:e4b"                # selected after phase 2b (2 s/article, reliable JSON)
 temperature = 0
-num_ctx = 4096                      # contexte explicite (sinon troncature silencieuse possible)
+num_ctx = 4096                      # explicit context window (avoids silent truncation)
 keep_alive = "10m"
 request_timeout_seconds = 120
-max_attempts = 3                    # 1 appel + 2 corrections si la réponse est invalide
-num_predict = 400                   # longueur maximale de la réponse (évite les dérives)
+max_attempts = 3                    # 1 call + 2 corrections if response is invalid
+num_predict = 400                   # maximum response length (prevents runaway output)
 
 [selection]
-# Valeurs PROVISOIRES, à calibrer en phase 4 sur vos articles.
-relevance_min_for_discover = 7      # score de pertinence minimal pour DISCOVER
-importance_min_for_daily = 7        # score d'importance minimal pour DAILY
+# PROVISIONAL values, to be calibrated in phase 4 on your articles.
+relevance_min_for_discover = 7      # minimum relevance score for DISCOVER
+importance_min_for_daily = 7        # minimum importance score for DAILY
 
 [ai]
-prompt = "evaluate_v0"              # config/prompts/<nom>.md : toute modification du texte invalide les évaluations
-profile = "config/profile.md"       # vos centres d'intérêt : toute modification invalide les évaluations
-scale_max = 10                      # échelle des scores (0 à 10)
-max_articles_per_run = 300          # plafond par évaluation, du plus récent au plus ancien ; la suite reprend au passage suivant
-max_failed_attempts = 3             # un article qui échoue autant de fois n'est plus réessayé (tant que rien ne change)
-max_consecutive_errors = 3          # Ollama ne répond plus : l'évaluation s'arrête au lieu de s'enliser
+prompt = "evaluate_v0"              # config/prompts/<name>.md: any text edit invalidates evaluations
+profile = "config/profile.md"       # your interests: any text edit invalidates evaluations
+scale_max = 10                      # score scale (0 to 10)
+max_articles_per_run = 300          # cap per evaluation run, newest first; remainder resumes next run
+max_failed_attempts = 3             # an article failing this many times is skipped (until something changes)
+max_consecutive_errors = 3          # Ollama stopped responding: abort evaluation instead of stalling
 
 [prefilter]
-freshness_days = 7                  # seuls les articles de cette période sont évalués automatiquement
-# Titres écartés AVANT le modèle (comparaison sans accents ni casse, par mots entiers). « ^ » = au début du titre.
-# Un article écarté reste dans FEED, avec la raison visible. Retirez une ligne pour ne plus écarter ce type d'article.
+freshness_days = 7                  # only articles within this window are evaluated automatically
+# Titles skipped BEFORE calling the model (accent- and case-insensitive whole-word match). "^" = start of title.
+# Skipped articles stay in FEED with a visible reason. Remove a pattern to stop skipping that article type.
 reject_title_patterns = [
-    "quiz", "podcast", "newsletter", "webinar", "webinaire", "job offer", "offre d'emploi", "horoscope",
-    "crossword", "mots croisés", "morning briefing", "live blog", "live updates", "as it happened", "^live",
+    "quiz", "podcast", "newsletter", "webinar", "job offer", "horoscope",
+    "crossword", "morning briefing", "live blog", "live updates", "as it happened", "^live",
 ]
 
 [calibration]
-daily_target_per_day = 12           # nombre d'articles DAILY visé par jour (guide le seuil d'importance)
+daily_target_per_day = 12           # target DAILY articles per day (guides the importance threshold)
 
 [daily]
-# Cibles indicatives : plafonds souples, jamais de minimum imposé.
+# Indicative targets: soft caps, never enforced minimums.
 max_world = 10
 max_physics_mathematics = 5
 max_scientific_breakthroughs = 3
 max_something_different = 1
 
 [dedup]
-title_min_words = 4                 # un titre plus court n'est jamais utilisé pour regrouper
-title_window_hours = 72             # écart de parution maximal entre deux articles du même sujet
-title_similarity_threshold = 0.85   # phase 4 : similarité de titres (0-1)
-daily_repeat_window_days = 7        # un sujet déjà publié dans DAILY ne revient pas avant N jours
+title_min_words = 4                 # shorter titles are never used for clustering
+title_window_hours = 72             # maximum publication gap between two articles on the same topic
+title_similarity_threshold = 0.85   # phase 4: title similarity threshold (0-1)
+daily_repeat_window_days = 7        # a topic already published in DAILY does not return for N days

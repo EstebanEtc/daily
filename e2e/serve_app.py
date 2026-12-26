@@ -1,4 +1,4 @@
-"""Lance l'application sur une base jetable (isolée des réglages personnels) : python e2e/serve_app.py <base.db> <port>."""
+"""Start the application on a disposable database (isolated from personal settings): python e2e/serve_app.py <db.sqlite> <port>."""
 import sys
 from pathlib import Path
 

@@ -16,14 +16,14 @@ interface SourcesPageProps {
 
 const LANGUAGE_PATTERN = /^[a-z]{2}(-[a-z]{2})?$/i;
 
-/** ``null`` = pas de langue, ``undefined`` = saisie invalide, sinon la langue en minuscules. */
+/** ``null`` = no language, ``undefined`` = invalid input, otherwise lowercase language code. */
 function normalizeLanguage(value: string): string | null | undefined {
   const trimmed = value.trim();
   if (!trimmed) return null;
   return LANGUAGE_PATTERN.test(trimmed) ? trimmed.toLowerCase() : undefined;
 }
 
-/** Identifiant de la source archivée signalée par une erreur « existe déjà » (409), sinon null. */
+/** ID of the archived source reported by an "already exists" error (409), otherwise null. */
 export function archivedSourceId(detail: unknown): number | null {
   if (!detail || typeof detail !== "object") return null;
   const { archived, existing_source_id: id } = detail as Record<string, unknown>;
@@ -31,10 +31,10 @@ export function archivedSourceId(detail: unknown): number | null {
 }
 
 function statusOf(source: SourceOut): string {
-  if (source.archived_at) return "Archivée";
-  if (!source.is_active) return "Désactivée";
-  if (source.last_status === "error") return `En échec (${plural(source.consecutive_failures, "tentative", "tentatives")})`;
-  if (!source.last_fetched_at) return "Jamais collectée";
+  if (source.archived_at) return "Archived";
+  if (!source.is_active) return "Disabled";
+  if (source.last_status === "error") return `Failed (${plural(source.consecutive_failures, "attempt", "attempts")})`;
+  if (!source.last_fetched_at) return "Never fetched";
   return `OK · ${formatRelative(source.last_fetched_at)}`;
 }
 
@@ -42,7 +42,7 @@ function commitOnEnter(event: KeyboardEvent<HTMLInputElement>) {
   if (event.key === "Enter") event.currentTarget.blur();
 }
 
-// ------------------------------------------------------------------ dossiers
+// ------------------------------------------------------------------ folders
 
 function FolderRow({ folder, onRename, onDelete }: { folder: FolderOut; onRename: (name: string) => void; onDelete: () => void }) {
   const [name, setName] = useState(folder.name);
@@ -58,15 +58,15 @@ function FolderRow({ folder, onRename, onDelete }: { folder: FolderOut; onRename
     <li className="folder-row">
       <input
         value={name}
-        aria-label={`Nom du dossier ${folder.name}`}
+        aria-label={`Folder name ${folder.name}`}
         onChange={(event) => setName(event.target.value)}
         onBlur={commit}
         onKeyDown={commitOnEnter}
         maxLength={80}
       />
       <span className="muted">{plural(folder.source_count, "source")}</span>
-      <button type="button" className="danger" onClick={onDelete} aria-label={`Supprimer le dossier ${folder.name}`}>
-        Supprimer
+      <button type="button" className="danger" onClick={onDelete} aria-label={`Delete folder ${folder.name}`}>
+        Delete
       </button>
     </li>
   );
@@ -90,28 +90,28 @@ function FoldersPanel({ folders, onChanged, notify }: Pick<SourcesPageProps, "fo
     const trimmed = name.trim();
     if (!trimmed) return;
     setName("");
-    void run(() => api.createFolder(trimmed), `Dossier « ${trimmed} » créé.`);
+    void run(() => api.createFolder(trimmed), `Folder "${trimmed}" created.`);
   };
 
   return (
     <section className="panel" aria-labelledby="folders-title">
-      <h2 id="folders-title">Dossiers</h2>
+      <h2 id="folders-title">Folders</h2>
       <form className="inline-form" onSubmit={create}>
-        <input value={name} onChange={(event) => setName(event.target.value)} placeholder="Nouveau dossier" aria-label="Nom du nouveau dossier" maxLength={80} />
-        <button type="submit" disabled={!name.trim()}>Créer</button>
+        <input value={name} onChange={(event) => setName(event.target.value)} placeholder="New folder name" aria-label="New folder name" maxLength={80} />
+        <button type="submit" disabled={!name.trim()}>Create</button>
       </form>
       {folders.length === 0 ? (
-        <p className="muted">Aucun dossier. Les dossiers regroupent vos sources dans la barre latérale.</p>
+        <p className="muted">No folders yet. Folders group your sources in the sidebar.</p>
       ) : (
         <ul className="folder-list">
           {folders.map((folder) => (
             <FolderRow
               key={folder.id}
               folder={folder}
-              onRename={(newName) => void run(() => api.patchFolder(folder.id, { name: newName }), `Dossier renommé en « ${newName} ».`)}
+              onRename={(newName) => void run(() => api.patchFolder(folder.id, { name: newName }), `Folder renamed to "${newName}".`)}
               onDelete={() => {
-                if (window.confirm(`Supprimer le dossier « ${folder.name} » ? Ses sources et leurs articles sont conservés (sans dossier).`)) {
-                  void run(() => api.deleteFolder(folder.id), `Dossier « ${folder.name} » supprimé.`);
+                if (window.confirm(`Delete folder "${folder.name}"? Its sources and articles will be kept (unfiled).`)) {
+                  void run(() => api.deleteFolder(folder.id), `Folder "${folder.name}" deleted.`);
                 }
               }}
             />
@@ -122,7 +122,7 @@ function FoldersPanel({ folders, onChanged, notify }: Pick<SourcesPageProps, "fo
   );
 }
 
-// ------------------------------------------------------------------ ajout d'une source
+// ------------------------------------------------------------------ add a source
 
 function AddSourcePanel({ folders, onChanged, notify, onCollect }: Omit<SourcesPageProps, "sources">) {
   const [url, setUrl] = useState("");
@@ -168,7 +168,7 @@ function AddSourcePanel({ folders, onChanged, notify, onCollect }: Omit<SourcesP
     if (!preview) return;
     const parsedLanguage = normalizeLanguage(language);
     if (parsedLanguage === undefined) {
-      setError("La langue doit être un code de deux lettres (par exemple fr ou en).");
+      setError("Language must be a two-letter code (for example en or fr).");
       return;
     }
     setBusy(true);
@@ -182,7 +182,7 @@ function AddSourcePanel({ folders, onChanged, notify, onCollect }: Omit<SourcesP
       });
       reset();
       await onChanged();
-      notify(`Source « ${source.name} » ajoutée : collecte en cours…`);
+      notify(`${source.name} added: fetching articles…`);
       onCollect([source.id]);
     } catch (failure) {
       setError(errorMessage(failure));
@@ -198,7 +198,7 @@ function AddSourcePanel({ folders, onChanged, notify, onCollect }: Omit<SourcesP
       await api.patchSource(restorable, { archived: false });
       reset();
       await onChanged();
-      notify("Source restaurée.");
+      notify("Source restored.");
     } catch (failure) {
       setError(errorMessage(failure));
     }
@@ -206,16 +206,16 @@ function AddSourcePanel({ folders, onChanged, notify, onCollect }: Omit<SourcesP
 
   return (
     <section className="panel" aria-labelledby="add-title">
-      <h2 id="add-title">Ajouter une source</h2>
+      <h2 id="add-title">Add a source</h2>
       <form className="inline-form" onSubmit={runPreview}>
         <input
           type="url"
           value={url}
           onChange={(event) => setUrl(event.target.value)}
-          placeholder="Adresse d'un flux RSS ou d'un site"
-          aria-label="Adresse du flux ou du site"
+          placeholder="RSS feed or website URL"
+          aria-label="Feed or website URL"
         />
-        <button type="submit" disabled={busy || !url.trim()}>{busy && !preview ? "Analyse…" : "Aperçu"}</button>
+        <button type="submit" disabled={busy || !url.trim()}>{busy && !preview ? "Checking…" : "Preview"}</button>
       </form>
 
       {error && (
@@ -224,52 +224,52 @@ function AddSourcePanel({ folders, onChanged, notify, onCollect }: Omit<SourcesP
           {restorable !== null && (
             <>
               {" "}
-              <button type="button" onClick={() => void restore()}>Restaurer la source archivée</button>
+              <button type="button" onClick={() => void restore()}>Restore archived source</button>
             </>
           )}
         </p>
       )}
 
       {preview && (
-        <div className="preview" aria-label="Aperçu du flux">
-          {preview.discovered_from && <p className="muted">Flux trouvé automatiquement à partir de {preview.discovered_from}</p>}
+        <div className="preview" aria-label="Feed preview">
+          {preview.discovered_from && <p className="muted">Feed auto-discovered from {preview.discovered_from}</p>}
           <p>
-            <strong>{preview.title ?? "Flux sans titre"}</strong> — {plural(preview.article_count, "article")}
-            {preview.latest_published_at ? `, dernier ${formatRelative(preview.latest_published_at)}` : ""}.
-            {" "}Description présente pour {preview.with_description}/{preview.article_count}.
+            <strong>{preview.title ?? "Untitled feed"}</strong> — {plural(preview.article_count, "article")}
+            {preview.latest_published_at ? `, latest ${formatRelative(preview.latest_published_at)}` : ""}.
+            {" "}Descriptions present for {preview.with_description}/{preview.article_count}.
           </p>
           <ul>
             {preview.sample.map((item, index) => (
               <li key={index}>{item.title}</li>
             ))}
           </ul>
-          {preview.warning && <p className="muted">Avertissement : {preview.warning}</p>}
+          {preview.warning && <p className="muted">Warning: {preview.warning}</p>}
 
           {preview.existing_source_id !== null ? (
-            <p className="error" role="status">Cette source figure déjà dans votre liste (ou parmi les sources archivées).</p>
+            <p className="error" role="status">This source is already in your list (or among archived sources).</p>
           ) : (
             <div className="add-fields">
               <label>
-                Nom
+                Name
                 <input value={name} onChange={(event) => setName(event.target.value)} maxLength={120} />
               </label>
               <label>
-                Langue
-                <input value={language} onChange={(event) => setLanguage(event.target.value)} placeholder="fr, en…" maxLength={5} className="short" />
+                Language
+                <input value={language} onChange={(event) => setLanguage(event.target.value)} placeholder="en, fr…" maxLength={5} className="short" />
               </label>
               <label>
-                Dossier
+                Folder
                 <select value={folderId} onChange={(event) => setFolderId(event.target.value)}>
-                  <option value="">Sans dossier</option>
+                  <option value="">Unfiled</option>
                   {folders.map((folder) => (
                     <option key={folder.id} value={folder.id}>{folder.name}</option>
                   ))}
                 </select>
               </label>
               <button type="button" className="primary" disabled={busy || !name.trim()} onClick={() => void add()}>
-                Ajouter cette source
+                Add this source
               </button>
-              <button type="button" onClick={reset}>Annuler</button>
+              <button type="button" onClick={reset}>Cancel</button>
             </div>
           )}
         </div>
@@ -278,7 +278,7 @@ function AddSourcePanel({ folders, onChanged, notify, onCollect }: Omit<SourcesP
   );
 }
 
-// ------------------------------------------------------------------ liste des sources
+// ------------------------------------------------------------------ source list
 
 interface RowProps {
   source: SourceOut;
@@ -302,7 +302,7 @@ function SourceRow({ source, folders, notify, onPatch, onArchive }: RowProps) {
   const commitLanguage = () => {
     const parsed = normalizeLanguage(language);
     if (parsed === undefined) {
-      notify("La langue doit être un code de deux lettres (par exemple fr ou en).", "error");
+      notify("Language must be a two-letter code (for example en or fr).", "error");
       setLanguage(source.language ?? "");
     } else if (parsed !== source.language) {
       onPatch(source, { language: parsed });
@@ -312,31 +312,31 @@ function SourceRow({ source, folders, notify, onPatch, onArchive }: RowProps) {
   return (
     <tr className={source.is_active ? undefined : "inactive"}>
       <td>
-        <input value={name} aria-label={`Nom de ${source.name}`} onChange={(event) => setName(event.target.value)} onBlur={commitName} onKeyDown={commitOnEnter} maxLength={120} />
-        <a className="feed-url" href={source.feed_url} target="_blank" rel="noopener noreferrer" title="Adresse du flux">{source.feed_url}</a>
+        <input value={name} aria-label={`Name of ${source.name}`} onChange={(event) => setName(event.target.value)} onBlur={commitName} onKeyDown={commitOnEnter} maxLength={120} />
+        <a className="feed-url" href={source.feed_url} target="_blank" rel="noopener noreferrer" title="Feed URL">{source.feed_url}</a>
       </td>
-      <td data-label="Langue">
-        <input value={language} className="short" aria-label={`Langue de ${source.name}`} onChange={(event) => setLanguage(event.target.value)} onBlur={commitLanguage} onKeyDown={commitOnEnter} maxLength={5} />
+      <td data-label="Language">
+        <input value={language} className="short" aria-label={`Language of ${source.name}`} onChange={(event) => setLanguage(event.target.value)} onBlur={commitLanguage} onKeyDown={commitOnEnter} maxLength={5} />
       </td>
-      <td data-label="Dossier">
+      <td data-label="Folder">
         <select
           value={source.folder_id ?? ""}
-          aria-label={`Dossier de ${source.name}`}
+          aria-label={`Folder for ${source.name}`}
           onChange={(event) => onPatch(source, { folder_id: event.target.value ? Number(event.target.value) : null })}
         >
-          <option value="">Sans dossier</option>
+          <option value="">Unfiled</option>
           {folders.map((folder) => (
             <option key={folder.id} value={folder.id}>{folder.name}</option>
           ))}
         </select>
       </td>
       <td data-label="Active">
-        <input type="checkbox" checked={source.is_active} aria-label={`Collecter ${source.name}`} onChange={(event) => onPatch(source, { is_active: event.target.checked })} />
+        <input type="checkbox" checked={source.is_active} aria-label={`Fetch ${source.name}`} onChange={(event) => onPatch(source, { is_active: event.target.checked })} />
       </td>
-      <td data-label="État" className={source.last_status === "error" ? "error" : undefined}>{statusOf(source)}</td>
+      <td data-label="Status" className={source.last_status === "error" ? "error" : undefined}>{statusOf(source)}</td>
       <td data-label="Articles" className="num">{source.article_count}</td>
       <td>
-        <button type="button" className="danger" onClick={() => onArchive(source)} aria-label={`Archiver ${source.name}`}>Archiver</button>
+        <button type="button" className="danger" onClick={() => onArchive(source)} aria-label={`Archive ${source.name}`}>Archive</button>
       </td>
     </tr>
   );
@@ -344,17 +344,17 @@ function SourceRow({ source, folders, notify, onPatch, onArchive }: RowProps) {
 
 function SourcesTable(props: Omit<RowProps, "source"> & { sources: SourceOut[] }) {
   const { sources, ...rest } = props;
-  if (sources.length === 0) return <p className="muted">Aucune source. Ajoutez-en une ci-dessus.</p>;
+  if (sources.length === 0) return <p className="muted">No sources yet. Add one above.</p>;
   return (
     <div className="table-wrap">
       <table>
         <thead>
           <tr>
             <th scope="col">Source</th>
-            <th scope="col">Langue</th>
-            <th scope="col">Dossier</th>
+            <th scope="col">Language</th>
+            <th scope="col">Folder</th>
             <th scope="col">Active</th>
-            <th scope="col">État</th>
+            <th scope="col">Status</th>
             <th scope="col">Articles</th>
             <th scope="col"><span className="sr-only">Actions</span></th>
           </tr>
@@ -383,20 +383,20 @@ function ArchivedSources({ refreshKey, onRestore, notify }: { refreshKey: number
 
   return (
     <section className="panel" aria-labelledby="archived-title">
-      <h2 id="archived-title">Sources archivées</h2>
+      <h2 id="archived-title">Archived sources</h2>
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {open ? "Masquer les sources archivées" : "Afficher les sources archivées"}
+        {open ? "Hide archived sources" : "Show archived sources"}
       </button>
       {open && archived && (
         archived.length === 0 ? (
-          <p className="muted">Aucune source archivée.</p>
+          <p className="muted">No archived sources.</p>
         ) : (
           <ul className="archived-list">
             {archived.map((source) => (
               <li key={source.id}>
                 <span>{source.name}</span>
-                <span className="muted"> — {plural(source.article_count, "article conservé", "articles conservés")}</span>
-                <button type="button" onClick={() => onRestore(source)} aria-label={`Restaurer ${source.name}`}>Restaurer</button>
+                <span className="muted"> — {plural(source.article_count, "article kept", "articles kept")}</span>
+                <button type="button" onClick={() => onRestore(source)} aria-label={`Restore ${source.name}`}>Restore</button>
               </li>
             ))}
           </ul>
@@ -421,17 +421,17 @@ export function SourcesPage({ folders, sources, onChanged, notify, onCollect }: 
       } catch (error) {
         notify(errorMessage(error), "error");
       }
-      await refresh();  // en cas d'erreur, remet aussi l'affichage dans l'état réel
+      await refresh();  // on error, also resets the display to the actual state
     },
     [notify, refresh],
   );
 
   const archive = useCallback(
     async (source: SourceOut) => {
-      if (!window.confirm(`Archiver « ${source.name} » ? Elle ne sera plus collectée, mais ses ${plural(source.article_count, "article")} restent dans FEED.`)) return;
+      if (!window.confirm(`Archive "${source.name}"? It will no longer be fetched, but its ${plural(source.article_count, "article")} will remain in FEED.`)) return;
       try {
         await api.archiveSource(source.id);
-        notify(`Source « ${source.name} » archivée.`);
+        notify(`Source "${source.name}" archived.`);
       } catch (error) {
         notify(errorMessage(error), "error");
       }
@@ -447,7 +447,7 @@ export function SourcesPage({ folders, sources, onChanged, notify, onCollect }: 
 
   return (
     <div className="page sources-page">
-      <h1>Gérer les sources</h1>
+      <h1>Manage sources</h1>
       <AddSourcePanel folders={folders} onChanged={refresh} notify={notify} onCollect={onCollect} />
       <FoldersPanel folders={folders} onChanged={refresh} notify={notify} />
       <section className="panel" aria-labelledby="sources-title">

@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Aide au réglage des seuils de décision (pertinence pour DISCOVER, importance pour DAILY).
+"""Helper for tuning decision thresholds (relevance for DISCOVER, importance for DAILY).
 
-Deux regards complémentaires, à partir des articles déjà évalués (python scripts/evaluate.py) :
-  1. le FLUX RÉEL : combien d'articles par jour passent chaque seuil d'importance (le volume visé pour DAILY) ;
-  2. vos ÉTIQUETTES (python scripts/label_articles.py, lots 1 et 2) : à partir de quel seuil les articles retenus sont ceux
-     que vous retiendriez (précision, rappel, AUC).
+Two complementary views, based on already-evaluated articles (python scripts/evaluate.py):
+  1. REAL FEED: how many articles per day pass each importance threshold (target DAILY volume);
+  2. YOUR LABELS (python scripts/label_articles.py, batches 1 and 2): at which threshold the kept articles match those
+     you would keep (precision, recall, AUC).
 
-La commande PROPOSE des valeurs ; elle ne modifie rien. Pour les appliquer, copiez-les dans config/settings.local.toml.
+This command PROPOSES values; it modifies nothing. To apply them, copy them into config/settings.local.toml.
 
-Usage (environnement virtuel actif) :
+Usage (virtual environment active):
     python scripts/calibrate.py
     python scripts/calibrate.py --days 7 --target 12
-    python scripts/calibrate.py --evaluate-labelled     # évalue d'abord vos articles étiquetés qui ne le sont pas encore (Ollama requis)
+    python scripts/calibrate.py --evaluate-labelled     # first evaluate labelled articles not yet scored (requires Ollama)
 """
 import argparse
 import sys
@@ -52,7 +52,7 @@ def evaluate_missing(connection, settings, labels):
     provider = OllamaProvider(settings["ollama"])
     status = provider.status()
     if not status.ready:
-        print(f"✗ {status.error}  (--evaluate-labelled demande Ollama)")
+        print(f"✗ {status.error}  (--evaluate-labelled requires Ollama)")
         return False
     context = build_context(connection, settings, provider.model)
     missing = [
@@ -60,7 +60,7 @@ def evaluate_missing(connection, settings, labels):
         if connection.execute(f"SELECT 1 FROM ai_evaluations e WHERE e.article_id = ? AND {CURRENT} AND e.model = ? AND e.prompt_version = ? AND e.profile_version = ?",
                               (article_id, context.model, context.prompt_version, context.profile_version)).fetchone() is None
     ]
-    print(f"{len(missing)} article(s) étiqueté(s) à évaluer avec la configuration actuelle...")
+    print(f"{len(missing)} labelled article(s) to evaluate with the current configuration...")
     for position, article_id in enumerate(missing, start=1):
         article = fetch_article(connection, article_id)
         if article is None:
@@ -71,10 +71,10 @@ def evaluate_missing(connection, settings, labels):
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Aide au réglage des seuils.")
-    parser.add_argument("--days", type=int, help="fenêtre du flux réel, en jours (défaut : [prefilter] freshness_days)")
-    parser.add_argument("--target", type=float, help="plafond d'articles DAILY par jour (défaut : [calibration] daily_target_per_day)")
-    parser.add_argument("--evaluate-labelled", action="store_true", help="évalue d'abord les articles étiquetés qui ne le sont pas")
+    parser = argparse.ArgumentParser(description="Threshold tuning helper.")
+    parser.add_argument("--days", type=int, help="real-feed window, in days (default: [prefilter] freshness_days)")
+    parser.add_argument("--target", type=float, help="DAILY article cap per day (default: [calibration] daily_target_per_day)")
+    parser.add_argument("--evaluate-labelled", action="store_true", help="evaluate missing labelled articles first")
     arguments = parser.parse_args()
 
     settings = load_settings()
@@ -89,13 +89,13 @@ def main() -> int:
 
     if arguments.evaluate_labelled:
         if not labels:
-            print("Aucune étiquette : lancez d'abord  python scripts/label_articles.py")
+            print("No labels found: first run  python scripts/label_articles.py")
             return 1
         if not evaluate_missing(connection, settings, labels):
             return 1
         print()
 
-    # ------------------------------------------------------------ flux réel
+    # ------------------------------------------------------------ real feed
     since = (datetime.now(timezone.utc) - timedelta(days=days)).strftime(ISO_FORMAT)
     flow = connection.execute(
         f"""SELECT substr(COALESCE(a.published_at, a.first_seen_at), 1, 10) AS day, e.relevance_score, e.importance_score
@@ -104,67 +104,67 @@ def main() -> int:
         (since,),
     ).fetchall()
     if not flow:
-        print(f"Aucun article évalué sur les {days} derniers jours : lancez d'abord  python scripts/evaluate.py")
+        print(f"No articles evaluated over the last {days} days: first run  python scripts/evaluate.py")
         return 1
     by_day = defaultdict(list)
     for row in flow:
         by_day[row["day"]].append(row["importance_score"])
 
-    print(f"FLUX RÉEL : {len(flow)} articles évalués sur {len(by_day)} jour(s) (fenêtre de {days} jours)\n")
-    print("Répartition des scores de pertinence :")
+    print(f"REAL FEED: {len(flow)} evaluated articles over {len(by_day)} day(s) ({days}-day window)\n")
+    print("Relevance score distribution:")
     print("\n".join(bars(score_distribution([r["relevance_score"] for r in flow], scale))))
-    print("\nRépartition des scores d'importance :")
+    print("\nImportance score distribution:")
     print("\n".join(bars(score_distribution([r["importance_score"] for r in flow], scale))))
 
     volume_threshold = volume_ceiling_threshold(by_day, target, scale)
-    print(f"\nVolume DAILY selon le seuil d'importance (moyenne par jour ; plafond visé : {target:g} par jour, jamais un objectif)")
+    print(f"\nDAILY volume by importance threshold (daily average; target cap: {target:g} per day, never a quota)")
     for threshold in range(1, scale + 1):
         volume = daily_volume(by_day, threshold)
-        flag = "  <- seuil actuel" if threshold == importance_min else ""
-        flag += "  <- plus bas seuil sous le plafond" if threshold == volume_threshold else ""
-        print(f"  importance ≥ {threshold:>2} : {volume:5.1f} articles/jour{flag}")
+        flag = "  <- current threshold" if threshold == importance_min else ""
+        flag += "  <- lowest threshold under cap" if threshold == volume_threshold else ""
+        print(f"  importance ≥ {threshold:>2} : {volume:5.1f} articles/day{flag}")
 
-    # ------------------------------------------------------------ vos étiquettes
+    # ------------------------------------------------------------ your labels
     labelled = []
     for article_id, label in labels.items():
         row = connection.execute(f"SELECT e.relevance_score, e.importance_score FROM ai_evaluations e WHERE e.article_id = ? AND {CURRENT}", (article_id,)).fetchone()
         if row is not None:
             labelled.append((label, row["relevance_score"], row["importance_score"]))
-    print(f"\nVOS ÉTIQUETTES : {len(labels)} au total, dont {len(labelled)} avec une évaluation courante")
+    print(f"\nYOUR LABELS: {len(labels)} total, {len(labelled)} with a current evaluation")
     relevance_recommendation = importance_quality = None
     if len(labelled) < 20:
-        print("  Trop peu d'articles étiquetés ET évalués pour juger de la qualité (20 au minimum).")
-        print("  Étiquetez un 2ᵉ lot (python scripts/label_articles.py --batch 2) et/ou lancez --evaluate-labelled.")
+        print("  Too few labelled AND evaluated articles to judge quality (minimum 20).")
+        print("  Label a 2nd batch (python scripts/label_articles.py --batch 2) and/or run --evaluate-labelled.")
     else:
         for title, gold_of, scores, current in (
-            ("PERTINENCE (DISCOVER) : « pertinent » = étiquettes r ou d", lambda label: label in ("r", "d"), [x[1] for x in labelled], relevance_min),
-            ("IMPORTANCE (DAILY) : « important » = étiquette d", lambda label: label == "d", [x[2] for x in labelled], importance_min),
+            ('RELEVANCE (DISCOVER): "relevant" = labels r or d', lambda label: label in ("r", "d"), [x[1] for x in labelled], relevance_min),
+            ('IMPORTANCE (DAILY): "important" = label d', lambda label: label == "d", [x[2] for x in labelled], importance_min),
         ):
             gold = [gold_of(label) for label, _, _ in labelled]
-            print(f"\n{title}\n  {sum(gold)} positifs sur {len(gold)} · AUC (qualité du classement) : {pct(auc(gold, scores))}")
+            print(f"\n{title}\n  {sum(gold)} positives out of {len(gold)} · AUC (ranking quality): {pct(auc(gold, scores))}")
             best = recommend_threshold(gold, scores, scale)
-            if title.startswith("PERTINENCE"):
+            if title.startswith("RELEVANCE"):
                 relevance_recommendation = best
             else:
                 importance_quality = best
-            print("  seuil   retenus  précision  rappel     F1")
+            print("  thresh  kept    precision  recall     F1")
             for row in threshold_table(gold, scores, scale):
-                flag = "  <- actuel" if row.threshold == current else ""
-                flag += "  <- milieu du plateau des meilleurs F1" if row.threshold == best else ""
+                flag = "  <- current" if row.threshold == current else ""
+                flag += "  <- midpoint of best F1 plateau" if row.threshold == best else ""
                 print(f"   ≥{row.threshold:>2}    {row.selected:>5}     {pct(row.precision)}   {pct(row.recall)}  {pct(row.f1)}{flag}")
-        print("\n  Avec peu de positifs, ces pourcentages sont des ordres de grandeur : fiez-vous aux tendances, pas à un point.")
+        print("\n  With few positives, these percentages are rough orders of magnitude: look at trends, not single points.")
 
-    # ------------------------------------------------------------ proposition
+    # ------------------------------------------------------------ proposal
     print("\n" + "─" * 70)
-    print("PROPOSITION (à copier dans config/settings.local.toml, rien n'est modifié) :\n")
+    print("PROPOSAL (copy into config/settings.local.toml; nothing has been modified):\n")
     importance_proposal = propose_importance_threshold(volume_threshold, importance_quality, importance_min)
     print("[selection]")
     print(f"relevance_min_for_discover = {relevance_recommendation or relevance_min}"
-          + ("   # milieu du plateau des meilleurs F1 sur vos étiquettes" if relevance_recommendation else "   # inchangé : pas assez d'étiquettes"))
-    reference = (f"qualité sur vos étiquettes ≥ {importance_quality}" if importance_quality is not None else f"seuil actuel {importance_min}, faute d'étiquettes")
-    print(f"importance_min_for_daily = {importance_proposal}   # le plus exigeant entre le plafond de volume (≥ {volume_threshold}) et la {reference}")
-    print(f"                                                   → ≈ {daily_volume(by_day, importance_proposal):.1f} article(s)/jour sur le flux évalué ; aucun minimum n'est imposé")
-    print("\nAprès modification, les évaluations existantes sont recalculées au prochain démarrage, sans rappeler le modèle.")
+          + ("   # midpoint of best F1 plateau on your labels" if relevance_recommendation else "   # unchanged: not enough labels"))
+    reference = (f"quality on your labels ≥ {importance_quality}" if importance_quality is not None else f"current threshold {importance_min}, not enough labels")
+    print(f"importance_min_for_daily = {importance_proposal}   # stricter of volume cap (≥ {volume_threshold}) and {reference}")
+    print(f"                                                   → ≈ {daily_volume(by_day, importance_proposal):.1f} article(s)/day on evaluated feed; no minimum enforced")
+    print("\nAfter updating, existing evaluations are recomputed on next startup without calling the model.")
     return 0
 
 

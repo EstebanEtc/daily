@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../api/client";
 import type { ArticleDetail, ArticleEvaluation } from "../api/types";
 
-/** Détail d'un article (doublons de sujet et évaluation). Complément facultatif : sans lui, la liste suffit. */
+/** Article detail (topic duplicates and evaluation). Optional supplement: without it, the list still works. */
 export function useArticleDetail(id: number | null) {
   const [detail, setDetail] = useState<ArticleDetail | null>(null);
 

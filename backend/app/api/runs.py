@@ -1,4 +1,4 @@
-"""Routes d'exécution : lancer une actualisation (collecte, évaluation) en arrière-plan, la suivre, l'annuler."""
+"""Pipeline run routes: trigger a background refresh (collect, evaluate), poll status, cancel."""
 from __future__ import annotations
 
 import sqlite3
@@ -9,13 +9,13 @@ from app.api.deps import DB
 from app.api.models import CollectRequest, CollectStarted, Health, RunOut
 from app.db.migrate import current_version
 
-router = APIRouter(prefix="/api", tags=["collecte"])
+router = APIRouter(prefix="/api", tags=["collect"])
 
 
 def _run(db: sqlite3.Connection, run_id: int) -> dict:
     row = db.execute("SELECT * FROM pipeline_runs WHERE id = ?", (run_id,)).fetchone()
     if row is None:
-        raise HTTPException(404, "collecte introuvable")
+        raise HTTPException(404, "run not found")
     logs = db.execute(
         """SELECT l.source_id, s.name, l.status, l.http_status, l.new_articles, l.error, l.duration_ms
            FROM fetch_logs l JOIN sources s ON s.id = l.source_id WHERE l.run_id = ? ORDER BY l.id""",
@@ -36,30 +36,30 @@ def _run(db: sqlite3.Connection, run_id: int) -> dict:
     }
 
 
-@router.post("/runs/collect", response_model=CollectStarted, status_code=202, summary="Actualiser (collecte en arrière-plan)")
+@router.post("/runs/collect", response_model=CollectStarted, status_code=202, summary="Refresh (background collection)")
 def start_collection(request: Request, body: CollectRequest | None = None) -> dict:
-    """Démarre la collecte et rend la main immédiatement : suivez-la avec GET /api/runs/{run_id}.
-    Une seule collecte à la fois (409 sinon, avec l'identifiant de celle en cours)."""
+    """Starts collection and returns immediately: poll progress via GET /api/runs/{run_id}.
+    Only one run at a time (409 otherwise, with the active run ID)."""
     run_id, started = request.app.state.collector.start(body.source_ids if body else None, evaluate=bool(body and body.evaluate))
     if not started:
-        raise HTTPException(409, detail={"message": "une collecte est déjà en cours", "run_id": run_id})
+        raise HTTPException(409, detail={"message": "a collection is already in progress", "run_id": run_id})
     return {"run_id": run_id}
 
 
-@router.get("/runs/latest", response_model=RunOut, summary="Dernière collecte")
+@router.get("/runs/latest", response_model=RunOut, summary="Latest run")
 def latest_run(db: DB) -> dict:
     row = db.execute("SELECT id FROM pipeline_runs ORDER BY id DESC LIMIT 1").fetchone()
     if row is None:
-        raise HTTPException(404, "aucune collecte pour l'instant")
+        raise HTTPException(404, "no runs yet")
     return _run(db, row["id"])
 
 
-@router.get("/runs/{run_id}", response_model=RunOut, summary="État et résultat d'une collecte")
+@router.get("/runs/{run_id}", response_model=RunOut, summary="Run status and result")
 def get_run(run_id: int, db: DB) -> dict:
     return _run(db, run_id)
 
 
-@router.get("/health", response_model=Health, summary="État de l'application")
+@router.get("/health", response_model=Health, summary="Application health")
 def health(request: Request, db: DB) -> dict:
     return {
         "status": "ok",

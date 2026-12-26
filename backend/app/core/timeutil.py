@@ -1,4 +1,4 @@
-"""Dates en UTC au format ISO-8601 utilisé partout dans la base (``2026-11-22T07:30:00Z``)."""
+"""UTC timestamps in the ISO-8601 format used throughout the database (``2026-11-22T07:30:00Z``)."""
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -11,5 +11,5 @@ def utc_now_iso() -> str:
 
 
 def parse_iso(value: str) -> datetime:
-    """Convertit une date de la base en datetime UTC (lève ValueError si le format est inconnu)."""
+    """Convert a database timestamp to a UTC datetime (raises ValueError on unknown format)."""
     return datetime.strptime(value, ISO_FORMAT).replace(tzinfo=timezone.utc)

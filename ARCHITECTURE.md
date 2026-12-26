@@ -1,197 +1,187 @@
-# ARCHITECTURE : DAILY
+# ARCHITECTURE: DAILY
 
-## 1. Vue d'ensemble
+## 1. Overview
 
-Application locale, mono-utilisateur, trois espaces sur une base SQLite unique :
+Single-user local application with three spaces backed by a single SQLite database:
 
-| Espace | Rôle | Alimenté par |
+| Space | Role | Fed by |
 |---|---|---|
-| FEED | Tous les articles collectés (lecteur RSS) | collecte |
-| DISCOVER | Articles pertinents (premier filtre éditorial) | évaluation IA : `relevant` |
-| DAILY | Briefing matinal en 4 rubriques (second filtre, plus exigeant) | évaluation IA : `daily` |
+| FEED | All collected articles (RSS reader) | collection |
+| DISCOVER | Relevant articles (first editorial filter) | AI evaluation: `relevant` |
+| DAILY | Morning briefing in 4 sections (second, stricter filter) | AI evaluation: `daily` |
 
 ```
-┌────────────── Frontend React (FEED · DISCOVER · DAILY) ──────────────┐
+┌────────────── React Frontend (FEED · DISCOVER · DAILY) ──────────────┐
 └───────────────────────────────┬──────────────────────────────────────┘
-                                │ HTTP JSON (127.0.0.1 uniquement)
+                                │ HTTP JSON (127.0.0.1 only)
 ┌───────────────────────────────▼──────────────────────────────────────┐
-│ API FastAPI (routes minces, aucune logique métier)                   │
+│ FastAPI API (thin routes, no business logic)                         │
 ├──────────────────────────────────────────────────────────────────────┤
-│ Services : sources · articles · état · sélection · journal · runs    │
+│ Services: sources · articles · state · selection · journal · runs    │
 ├───────────────┬───────────────┬───────────────┬──────────────────────┤
 │ collector     │ pipeline      │ ai            │ journal / export     │
-│ feedparser    │ normalisation │ LLMProvider   │ Jinja → HTML sans JS │
-│ GET condition.│ dédup, préfil.│ → Ollama      │ → dossier iCloud     │
+│ feedparser    │ normalization │ LLMProvider   │ HTML without JS      │
+│ cond. GET     │ dedup, prefl. │ → Ollama      │ → iCloud folder      │
 ├───────────────┴───────────────┴───────────────┴──────────────────────┤
-│ Couche DB (SQLite, WAL, FTS5) : source de vérité                     │
+│ DB layer (SQLite, WAL, FTS5): source of truth                        │
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-En production locale, FastAPI sert aussi le frontend compilé (une seule commande à lancer). Le serveur de
-développement Vite n'est utilisé que pendant le développement.
+In local production mode, FastAPI also serves the built frontend (a single command to run). The Vite dev server is only used during development.
 
-## 2. Arborescence
+## 2. Directory layout
 
 ```
 daily/
 ├── README.md · ARCHITECTURE.md · LICENSE · pyproject.toml · requirements-dev.txt
 ├── config/
-│   ├── settings.toml            # réglages par défaut (versionné)
-│   ├── settings.local.toml      # vos réglages (ignoré par git) : chemin iCloud, modèle...
-│   ├── categories.toml          # thèmes → rubriques DAILY
-│   ├── sources.toml             # sources initiales (amorçage de la base uniquement)
-│   ├── profile.md               # vos centres d'intérêt (injectés dans le prompt)
-│   └── prompts/                 # prompts versionnés (phase 4)
+│   ├── settings.toml            # default settings (versioned)
+│   ├── settings.local.toml      # personal overrides (gitignored): iCloud path, model...
+│   ├── categories.toml          # fine-grained topics → DAILY sections
+│   ├── sources.toml             # initial sources (database seeding only)
+│   ├── profile.md               # user interests (injected into the prompt)
+│   └── prompts/                 # versioned prompts (phase 4)
 ├── backend/
 │   ├── app/
-│   │   ├── core/                # config, timeutil (dates UTC ISO-8601)
+│   │   ├── core/                # config, timeutil (UTC ISO-8601 timestamps)
 │   │   ├── db/                  # connection, migrate, seed, migrations/*.sql
-│   │   ├── main.py              # fabrique de l'application FastAPI (create_app)
+│   │   ├── main.py              # FastAPI app factory (create_app)
 │   │   ├── api/                 # routes (articles, sources, folders, runs, ai, discover), models, queries, deps
 │   │   ├── collector/           # fetch, parse, normalize, store (phase 2)
-│   │   ├── pipeline/            # collect, dedup, runs, manager (collecte et/ou évaluation en arrière-plan, annulable)
+│   │   ├── pipeline/            # collect, dedup, runs, manager (background collect/evaluate, cancellable)
 │   │   ├── ai/                  # provider (LLMProvider + OllamaProvider), evaluator, schemas, prompts, ollama (client), errors
-│   │   ├── benchmark/           # échantillon, étiquettes, métriques, rapport (phase 2b, outillage dev)
-│   │   ├── selection/           # evaluate (incrémental), prefilter, profile, thresholds, calibration
-│   │   ├── journal/             # génération HTML (phase 5)
-│   │   └── export/              # iCloud, index des archives (phase 6)
+│   │   ├── benchmark/           # sample, labels, metrics, report (phase 2b, dev tooling)
+│   │   ├── selection/           # evaluate (incremental), prefilter, profile, thresholds, calibration
+│   │   ├── journal/             # HTML generation (phase 5)
+│   │   └── export/              # iCloud, archive index (phase 6)
 │   └── tests/
-├── frontend/                    # React + Vite + TypeScript : src/ (api, hooks, components, lib), tests/, dist/ (compilé, livré)
-├── e2e/                         # banc d'essai optionnel : vrais serveurs + navigateur Chromium
-├── data/                        # ignoré par git : daily.db, archive/
+├── frontend/                    # React + Vite + TypeScript: src/ (api, hooks, components, lib), tests/, dist/ (built, committed)
+├── e2e/                         # optional harness: real servers + Chromium browser
+├── data/                        # gitignored: daily.db, archive/
 └── scripts/                     # run, init_db, check_env, check_feeds, collect, evaluate, calibrate, label_articles, benchmark_ollama
 ```
 
-## 3. Modèle de données
+## 3. Data model
 
-Schéma complet : `backend/app/db/migrations/0001_initial.sql`.
+Full schema: `backend/app/db/migrations/0001_initial.sql`.
 
-| Table | Rôle |
+| Table | Role |
 |---|---|
-| `folders`, `sources` | dossiers et flux ; « supprimer » = archiver ; ETag/Last-Modified pour le GET conditionnel |
-| `articles` | **une ligne par article** (`url_hash` unique) ; titre/description originaux ; `title_key` (titre normalisé), `image_url` ; `cluster_id`, `dedup_method`, `dedup_score` |
-| `article_sources` | liens N-N article ↔ source (un article peut venir de plusieurs flux) |
-| `story_clusters` | regroupe les articles d'un même sujet ; le représentant est le plus récent |
-| `categories` | thèmes fins → rubrique DAILY (synchronisée depuis `config/categories.toml`) |
-| `ai_evaluations` | historique des évaluations (modèle, prompt, scores, `reason`, réponse brute, `is_current`) |
-| `article_overrides` | vos décisions manuelles (priment sur l'IA, jamais écrasées) |
-| `article_state` | lu/non lu, favoris |
-| `daily_issues`, `daily_issue_items` | journaux générés ; instantané figé de chaque numéro |
-| `pipeline_runs`, `fetch_logs` | historique des générations et des collectes par flux |
-| `editorial_profiles` | centres d'intérêt versionnés injectés dans le prompt |
-| `app_settings` | réglages modifiables depuis l'interface |
-| `articles_fts` | recherche plein texte (FTS5, insensible aux accents et à la casse) |
+| `folders`, `sources` | folders and feeds; "delete" = archive; ETag/Last-Modified for conditional GET |
+| `articles` | **one row per article** (unique `url_hash`); original title/description; `title_key` (normalized title), `image_url`; `cluster_id`, `dedup_method`, `dedup_score` |
+| `article_sources` | N-N article ↔ source links (an article can come from multiple feeds) |
+| `story_clusters` | groups articles on the same topic; the representative is the most recent one |
+| `categories` | fine-grained topics → DAILY section (synced from `config/categories.toml`) |
+| `ai_evaluations` | evaluation history (model, prompt, scores, `reason`, raw response, `is_current`) |
+| `article_overrides` | manual user decisions (override the AI, never overwritten) |
+| `article_state` | read/unread, favorites |
+| `daily_issues`, `daily_issue_items` | generated briefings; frozen snapshot of each issue |
+| `pipeline_runs`, `fetch_logs` | history of runs and per-feed fetches |
+| `editorial_profiles` | versioned user interests injected into the prompt |
+| `app_settings` | settings editable from the UI |
+| `articles_fts` | full-text search (FTS5, accent- and case-insensitive) |
 
-Vues : `v_article_representative` (dernier paru par sujet), `v_article_effective` (décision manuelle sinon IA ;
-un article DAILY est toujours pertinent).
+Views: `v_article_representative` (most recently published per topic), `v_article_effective` (manual override if present, otherwise AI; a DAILY article is always relevant).
 
 ## 4. Pipeline
 
-1. Collecte RSS (GET conditionnel, timeouts, erreurs par flux sans bloquer les autres)
-2. Normalisation (URL canonique sans paramètres de suivi, dates en UTC, texte nettoyé)
-3. Déduplication : URL canonique + titre normalisé (phase 2) ; similarité de titres (phase 4)
-4. Préfiltre déterministe (dates, langue, contenu manifestement hors sujet)
-5. Évaluation Ollama des articles représentants (JSON structuré validé)
-6. Calcul de `relevant` et `daily` (scores + seuils) et attribution de la catégorie
-7. Enregistrement dans SQLite
-8. Génération du numéro DAILY (instantané) puis du HTML
-9. Export iCloud et mise à jour de l'index des archives
+1. RSS collection (conditional GET, timeouts, per-feed errors without blocking others)
+2. Normalization (canonical URL without tracking params, UTC dates, cleaned text)
+3. Deduplication: canonical URL + normalized title (phase 2); title similarity (phase 4)
+4. Deterministic prefilter (freshness, language, clearly off-topic content)
+5. Ollama evaluation of representative articles (validated structured JSON)
+6. Compute `relevant` and `daily` (scores + thresholds) and assign category
+7. Store in SQLite
+8. Generate DAILY issue (snapshot) then HTML
+9. iCloud export and archive index update
 
-## 5. Journal de décisions
+## 5. Decision log
 
-| Date | Décision |
+| Date | Decision |
 |---|---|
-| 2026-11-22 | Pile validée : Python, FastAPI, feedparser, SQLite, Ollama, React + Vite (TypeScript) |
-| 2026-11-22 | **arXiv abandonné** (volume trop élevé pour un modèle local ; préprints rarement « importants ») |
-| 2026-11-22 | **Doublons : on garde le dernier paru** ; les autres restent en base, masqués par défaut dans FEED |
-| 2026-11-22 | **Langue d'origine conservée** : aucun titre ni extrait traduit ; seule la `reason` est en français |
-| 2026-11-22 | Un seul état « lu » partagé entre FEED, DISCOVER et DAILY |
-| 2026-11-22 | Journal HTML sans JavaScript (aperçu iOS « Fichiers » peu fiable avec JS), à confirmer sur iPhone en phase 6 |
-| 2026-11-22 | Taxonomie : thèmes fins reliés aux 4 rubriques (`config/categories.toml`) |
-| 2026-11-22 | Extraction plein texte désactivée par défaut, à la demande pour les cas limites |
-| 2026-11-22 | Supprimer une source = l'archiver ; ses articles restent dans FEED |
-| 2026-11-22 | Environnement : 16 Go de RAM, Python 3.12 (Homebrew), Node 22, Ollama 0.40, `qwen2.5:7b` pour les premiers tests |
-| 2026-11-22 | Projet dans `~/Developer/daily` (pas dans Documents/Bureau, synchronisés par iCloud) |
-| 2026-11-22 | Collecte : `httpx` télécharge, `feedparser` analyse ; descriptions nettoyées du HTML (texte intact) ; `image_url` conservée si le flux en fournit une |
-| 2026-11-22 | Regroupement par titre exact : ≥ 4 mots et ≤ 72 h d'écart (réglable) ; la similarité de titres arrive en phase 4 |
-| 2026-11-22 | `sources.toml` amorce seulement la base ; la gestion des sources se fait ensuite depuis l'interface |
-| 2026-11-22 | Phase 2b : modèles candidats `qwen2.5:7b`, `qwen3:8b`, `gemma4:e4b`, téléchargés un par un (disque limité) |
-| 2026-11-22 | `pydantic` ajouté : validation stricte des réponses du modèle |
-| 2026-11-22 | Descriptions nettoyées (préfixes/suffixes parasites des flux) pour le modèle seulement ; texte affiché inchangé |
-| 2026-11-22 | **Modèle retenu : `gemma4:e4b`** (≈ 2 s/article, JSON valide 60/60, pièges 2/2 aux deux échelles) ; qwen2.5:7b écarté (le plus lent, un piège raté en 0-3) ; qwen3:8b gardé en repli |
-| 2026-11-22 | Étiquettes de référence trop généreuses (18 « d » sur 60) : révision des « d » avec critère strict, mesure par AUC, scores utilisés plutôt que les booléens du modèle |
-| 2026-11-22 | Phase 3 en deux étapes : 3a (API, essayable dans `/docs`) puis 3b (interface). `fastapi` et `uvicorn` ajoutés ; `httpx2` en développement (client de test de Starlette) |
-| 2026-11-22 | Phase 3b livrée : frontend sans bibliothèque d'interface ni de routage ; article marqué lu à l'ouverture dans le navigateur ou manuellement ; pages de 50 articles ; raccourcis j/k/m/s/o ; filtre par catégorie reporté à la phase 4 |
-| 2026-11-22 | Sécurité locale : écoute 127.0.0.1, contrôle de l'en-tête Host, aucun CORS, JSON obligatoire |
-| 2026-11-22 | Interface servie avec une CSP stricte (aucun script ni style en ligne, connexions limitées à l'application, aucune intégration dans une page tierce) ; contenu des flux rendu comme texte |
-| 2026-11-22 | Interface livrée compilée (`frontend/dist`) avec `package-lock.json` : `python scripts/run.py` suffit, Node n'est requis que pour la modifier |
-| 2026-11-22 | Contrat API ↔ interface vérifié automatiquement (`test_frontend_contract.py`) ; essai de bout en bout dans un vrai navigateur (`e2e/`) |
-| 2026-11-22 | Ajout de source : aperçu sans écriture, autodécouverte du flux depuis l'adresse d'un site |
-| 2026-11-22 | Phase 4 en deux étapes : 4a moteur (livré), 4b interface DISCOVER. Fenêtre de fraîcheur de 7 jours, plafond de 300 articles par passage, évaluation lancée avec « Actualiser » si Ollama répond, annulation, ≈ 10 min pour ≈ 300 articles |
-| 2026-11-22 | Décision par scores et seuils (jamais les booléens du modèle), recalculée sur les évaluations existantes quand un seuil change ; « importance » enregistrée mais non exploitée avant DAILY (phase 5) |
-| 2026-11-22 | Péremption d'une évaluation : modèle, prompt (nom + empreinte du texte), profil (versionné en base) ou texte corrigé par la source (`input_hash`) ; un échec n'écrase jamais une bonne évaluation ; abandon après 3 échecs identiques ; coupe-circuit sur pannes techniques consécutives |
-| 2026-11-22 | Préfiltre déterministe (quiz, podcast, newsletter, webinaire, offre d'emploi, horoscope, mots croisés, live, morning briefing) : écarte sans supprimer, raison visible, règles modifiables et appliquées dans les deux sens |
-| 2026-11-22 | Calibration : le volume DAILY est un plafond, jamais un objectif ; seuil proposé = le plus exigeant entre ce plafond et la qualité mesurée sur les étiquettes (milieu du plateau des meilleurs F1) ; lot 2 d'étiquettes pour vérifier |
-| 2026-11-22 | **Piste à valider en phase 4** (tranchée : voir ci-dessus) : seuils DAILY calibrés sur la distribution des scores du flux réel (viser ≈ 10-15 articles/jour selon les plafonds par rubrique), les étiquettes ne servant qu'à vérifier le classement |
-| 2026-11-22 | Deux échelles de score comparées (0-10 et 0-3) ; seuils définitifs tirés du benchmark. Jeu de référence : ~60 articles étiquetés par l'utilisateur ; articles piégés pour l'injection |
-| 2026-12-05 | Phase 4b livrée : interface DISCOVER (thèmes, historique par jour, source, filtres), filtre par catégorie dans FEED, section « Pourquoi cet article ? » (scores, justification, préfiltre, décisions manuelles, réévaluation), état d'Ollama et « Actualiser » couplé à l'évaluation + annulation ; route `GET /api/categories` ajoutée (source de vérité unique depuis SQLite) |
-| 2026-12-05 | Phase 5 livrée : sélection DAILY (plafonds souples, fenêtre de non-répétition `daily_repeat_window_days`, aucun numéro vide créé), instantanés figés (`daily_issues` / `daily_issue_items`), journal HTML autonome sans JS généré en Python standard (`html.escape`, sans nouvelle dépendance) dans `data/archive/` avec `index.html`, API `/api/daily/*`, `scripts/generate_daily.py` et page DAILY (bouton « Récap » ; bouton de collecte renommé « Recherche d'articles ») |
-| 2026-12-08 | Phase 6 livrée : export iCloud configurable (`backend/app/export/icloud.py`, copie atomique du numéro et de `index.html` vers `[export] icloud_dir`), export automatique après **Récap**, route `POST /api/daily/issues/{id}/export`, bouton **Exporter iCloud** et script `scripts/export_daily.py` |
-| 2026-12-08 | Phase 7 livrée : recherche FTS5 avancée (`"..."`, `-mot`) et filtre sélection IA dans FEED, page Réglages (`#/settings`, `GET`/`PUT /api/settings` vers `config/profile.md` et `config/settings.local.toml`), job quotidien (`scripts/daily_job.py`) et agent `launchd` (`scripts/install_launchd.py`) |
-| 2026-12-10 | Correctifs d'audit : protection CSRF (`Origin`/`Sec-Fetch-Site`/`Referer`), garde SSRF (`is_public_url`) et streaming borné dans `fetch_feed`, déduplication par similarité de titres (`SequenceMatcher`), verrou inter-processus partagé (`PipelineFileLock`) + attente réseau au réveil, `scripts/run.py` idempotent, `Cache-Control: no-cache` sur `index.html`, palette Crème & Bleu Pétrole avec bascule clair/obscur |
+| 2026-11-22 | Stack approved: Python, FastAPI, feedparser, SQLite, Ollama, React + Vite (TypeScript) |
+| 2026-11-22 | **arXiv dropped** (volume too high for a local model; preprints are rarely "important") |
+| 2026-11-22 | **Duplicates: keep the latest published**; others stay in DB, hidden by default in FEED |
+| 2026-11-22 | **Original language preserved**: titles and excerpts are never translated; only `reason` is generated in English |
+| 2026-11-22 | Single shared "read" state across FEED, DISCOVER, and DAILY |
+| 2026-11-22 | JavaScript-free HTML briefing (iOS Files preview is unreliable with JS), confirmed on iPhone in phase 6 |
+| 2026-11-22 | Taxonomy: fine-grained topics mapped to the 4 sections (`config/categories.toml`) |
+| 2026-11-22 | Full-text extraction disabled by default, on demand for edge cases |
+| 2026-11-22 | Deleting a source = archiving it; its articles stay in FEED |
+| 2026-11-22 | Environment: 16 GB RAM, Python 3.12 (Homebrew), Node 22, Ollama 0.40, `qwen2.5:7b` for initial tests |
+| 2026-11-22 | Project in `~/Developer/daily` (not in Documents/Desktop, which are synced by iCloud) |
+| 2026-11-22 | Collection: `httpx` fetches, `feedparser` parses; HTML stripped from descriptions (text kept intact); `image_url` preserved when provided by the feed |
+| 2026-11-22 | Exact-title clustering: ≥ 4 words and ≤ 72 h apart (configurable); title similarity arrives in phase 4 |
+| 2026-11-22 | `sources.toml` only seeds the database; ongoing source management happens in the UI |
+| 2026-11-22 | Phase 2b: candidate models `qwen2.5:7b`, `qwen3:8b`, `gemma4:e4b`, pulled one at a time (limited disk) |
+| 2026-11-22 | `pydantic` added: strict validation of model responses |
+| 2026-11-22 | Descriptions cleaned (feed boilerplate prefixes/suffixes stripped) for the model only; displayed text unchanged |
+| 2026-11-22 | **Chosen model: `gemma4:e4b`** (≈ 2 s/article, valid JSON 60/60, prompt-injection traps 2/2 on both scales); qwen2.5:7b dropped (slowest, missed a trap on 0–3); qwen3:8b kept as fallback |
+| 2026-11-22 | Initial reference labels too generous (18 "d" out of 60): reviewed "d" labels with strict criteria, measured by AUC, used scores rather than model booleans |
+| 2026-11-22 | Phase 3 in two steps: 3a (API, testable in `/docs`) then 3b (UI). `fastapi` and `uvicorn` added; `httpx2` in dev (Starlette test client) |
+| 2026-11-22 | Phase 3b shipped: frontend without UI or routing libraries; articles marked read on open or manually; 50 articles per page; j/k/m/s/o shortcuts; category filter deferred to phase 4 |
+| 2026-11-22 | Local security: listens on 127.0.0.1, checks `Host` header, no CORS, JSON required |
+| 2026-11-22 | UI served with strict CSP (no inline scripts or styles, connections restricted to same origin, no framing); feed content rendered as plain text |
+| 2026-11-22 | Frontend shipped prebuilt (`frontend/dist`) with `package-lock.json`: `python scripts/run.py` is enough, Node is only needed to modify the UI |
+| 2026-11-22 | API ↔ frontend contract verified automatically (`test_frontend_contract.py`); end-to-end test in a real browser (`e2e/`) |
+| 2026-11-22 | Adding a source: non-mutating preview, automatic feed discovery from a website URL |
+| 2026-11-22 | Phase 4 in two steps: 4a engine (shipped), 4b DISCOVER UI. 7-day freshness window, 300-article cap per run, evaluation triggered with fetch when Ollama responds, cancellable, ≈ 10 min for ≈ 300 articles |
+| 2026-11-22 | Decisions computed from scores and thresholds (never model booleans), recomputed over existing evaluations when a threshold changes; `importance` recorded before DAILY (phase 5) |
+| 2026-11-22 | Evaluation staleness: model, prompt (name + text hash), profile (versioned in DB), or text corrected by source (`input_hash`); a failure never overwrites a good evaluation; given up after 3 identical failures; circuit breaker on consecutive technical errors |
+| 2026-11-22 | Deterministic prefilter (quiz, podcast, newsletter, webinar, job offer, horoscope, crossword, live, morning briefing): skips without deleting, visible reason, rules editable and applied in both directions |
+| 2026-11-22 | Calibration: DAILY volume is a cap, never a target; suggested threshold = stricter of cap and label quality (midpoint of best-F1 plateau); batch 2 labels for verification |
+| 2026-11-22 | **To validate in phase 4** (resolved above): DAILY thresholds calibrated on real feed score distribution (aiming for ≈ 10–15 articles/day per section caps), labels only verifying ranking |
+| 2026-11-22 | Two score scales compared (0–10 and 0–3); final thresholds drawn from benchmark. Reference set: ~60 user-labeled articles; prompt-injection trap articles |
+| 2026-12-05 | Phase 4b shipped: DISCOVER UI (topics, history by day, source, filters), category filter in FEED, "Why this article?" panel (scores, rationale, prefilter, manual overrides, re-evaluation), Ollama status and "Fetch articles" linked to evaluation + cancel; `GET /api/categories` route added (single source of truth from SQLite) |
+| 2026-12-05 | Phase 5 shipped: DAILY selection (soft caps, non-repeat window `daily_repeat_window_days`, never creates an empty issue), frozen snapshots (`daily_issues` / `daily_issue_items`), JS-free standalone HTML briefing generated with stdlib Python (`html.escape`, no new dependency) in `data/archive/` with `index.html`, `/api/daily/*` API, `scripts/generate_daily.py`, and DAILY page ("Recap" button; collect button renamed "Fetch articles") |
+| 2026-12-08 | Phase 6 shipped: configurable iCloud export (`backend/app/export/icloud.py`, atomic copy of issue and `index.html` to `[export] icloud_dir`), auto-export after **Recap**, `POST /api/daily/issues/{id}/export` route, **Export to iCloud** button, and `scripts/export_daily.py` |
+| 2026-12-08 | Phase 7 shipped: advanced FTS5 search (`"..."`, `-word`) and AI selection filter in FEED, Settings page (`#/settings`, `GET`/`PUT /api/settings` writing `config/profile.md` and `config/settings.local.toml`), daily job (`scripts/daily_job.py`), and `launchd` agent (`scripts/install_launchd.py`) |
+| 2026-12-10 | Audit fixes: CSRF protection (`Origin`/`Sec-Fetch-Site`/`Referer`), SSRF guard (`is_public_url`) and bounded streaming in `fetch_feed`, title-similarity deduplication (`SequenceMatcher`), shared cross-process lock (`PipelineFileLock`) + network wait on wake, idempotent `scripts/run.py`, `Cache-Control: no-cache` on `index.html`, Cream & Petrol palette with light/dark toggle |
 
-**Décision ouverte :** sources supplémentaires pour SCIENTIFIC BREAKTHROUGHS et SOMETHING DIFFERENT (aucune source
-dédiée à l'archéologie/histoire/culture à ce jour). À trancher plus tard (ajout manuel prévu).
+**Open decision:** additional sources for SCIENTIFIC BREAKTHROUGHS and SOMETHING DIFFERENT (no dedicated archaeology/history/culture source yet). To be decided later (manual addition supported).
 
-## 6. Sources initiales (à tester en phase 2)
+## 6. Initial sources (tested in phase 2)
 
 Guardian World · BBC World · Le Monde International · Quanta Magazine · Nature · Physics World ·
 APS Physics (`https://feeds.aps.org/rss/recent/physics.xml`) · ScienceDaily.
-Chaque flux est testé (`scripts/check_feeds.py`) avant intégration.
+Each feed is tested (`scripts/check_feeds.py`) before integration.
 
-## 7. Plan de développement
+## 7. Development plan
 
-| Phase | Contenu | Livrable testable |
+| Phase | Scope | Testable deliverable |
 |---|---|---|
-| 1 | Socle : schéma, config, catégories, scripts, tests, documentation | `pytest` passe, base créée, Ollama joignable |
-| 2 | Collecte : feedparser, GET conditionnel, normalisation, URL canonique, dédup (URL + titre), journalisation par source, `check_feeds.py` | la base se remplit avec 3-4 sources |
-| 2b | Benchmark Ollama : ~100 articles, temps par article, JSON valide, comparaison de 2-3 modèles | rapport de vitesse et de qualité |
-| 3 | FEED : API + React (liste, filtres, lu/non lu, favoris, recherche, gestion des sources et dossiers) | lecteur RSS utilisable |
-| 4a | Moteur d'évaluation incrémentale : `LLMProvider`, préfiltre, péremption, coupe-circuit, annulation, API (IA, DISCOVER, décisions manuelles), `evaluate.py`, `calibrate.py`, lots d'étiquettes | articles évalués et seuils calibrés sur le flux réel |
-| 4b | Interface : page DISCOVER (par thème, historique), filtre par catégorie dans FEED, « Pourquoi cet article ? », décisions manuelles, Actualiser avec évaluation, état d'Ollama | DISCOVER utilisable |
-| 5 | DAILY : second filtre, 4 rubriques, instantanés de numéros, HTML sans JS, archives | journal HTML généré et archivé |
-| 6 | Export iCloud configurable, index des archives, tests iPhone (aperçu Fichiers, hors ligne) | journal lu sur iPhone Mac éteint |
-| 7 | Recherche avancée, profil éditorial, performances, automatisation (launchd, réveil planifié) | lancement quotidien automatique |
+| 1 | Foundation: schema, config, categories, scripts, tests, docs | `pytest` passes, DB created, Ollama reachable |
+| 2 | Collection: feedparser, conditional GET, normalization, canonical URL, dedup (URL + title), per-source logging, `check_feeds.py` | DB populates with 3–4 sources |
+| 2b | Ollama benchmark: ~100 articles, time per article, valid JSON, comparing 2–3 models | speed and quality report |
+| 3 | FEED: API + React (list, filters, read/unread, favorites, search, source & folder management) | usable RSS reader |
+| 4a | Incremental evaluation engine: `LLMProvider`, prefilter, staleness, circuit breaker, cancellation, API (AI, DISCOVER, manual overrides), `evaluate.py`, `calibrate.py`, label batches | evaluated articles and thresholds calibrated on live feeds |
+| 4b | UI: DISCOVER page (by topic, history), category filter in FEED, "Why this article?", manual overrides, Fetch with evaluation, Ollama status | usable DISCOVER |
+| 5 | DAILY: second filter, 4 sections, issue snapshots, JS-free HTML, archives | generated and archived HTML briefing |
+| 6 | Configurable iCloud export, archive index, iPhone testing (Files preview, offline) | briefing read on iPhone with Mac turned off |
+| 7 | Advanced search, editorial profile, performance, automation (launchd, scheduled wake) | automatic daily run |
 
-## 8. Collecte incrémentale
+## 8. Incremental collection
 
-État suivi **article par article** (pas par horodatage de dernière exécution) : une collecte interrompue reprend sans rien perdre.
+State tracked **article by article** (not by last-run timestamp): an interrupted collection resumes without losing anything.
 
-| Situation (flux de 100 articles) | Écritures en base |
+| Case (100-article feed) | DB writes |
 |---|---|
-| Première collecte | 1 018 lignes |
-| Même flux, relancé | 4 lignes (journal et état de la source) ; aucun article réécrit |
-| 2 nouveaux articles + 1 titre corrigé | 29 lignes (dont l'index de recherche) |
-| Serveur avec ETag, flux inchangé | réponse 304 : rien n'est téléchargé ni analysé |
+| First fetch | 1,018 rows |
+| Same feed, re-run | 4 rows (log and source status); no article rewritten |
+| 2 new articles + 1 corrected title | 29 rows (including search index) |
+| Server with ETag, unchanged feed | 304 response: nothing downloaded or parsed |
 
-Limites : sans ETag, le flux est relu et chaque entrée comparée (≈ 17 ms pour 100 entrées) ; seules les 100 premières entrées
-d'un flux sont lues (`max_articles_per_feed`). Phase 4 : l'évaluation IA suivra la même logique (articles sans évaluation courante,
-représentants, récents), avec réévaluation si le modèle, le prompt ou le profil changent, **ou si le titre/la description a été
-corrigé** (empreinte du texte évalué à ajouter à `ai_evaluations`).
+Limits: without ETag, the feed is re-read and every entry compared (≈ 17 ms for 100 entries); only the first 100 entries of a feed are read (`max_articles_per_feed`). Phase 4: AI evaluation follows the same logic (articles without a current evaluation, representatives, recent), re-evaluating when the model, prompt, or profile changes, **or when the title/description was corrected** (hash of evaluated text added to `ai_evaluations`).
 
-## 9. Évaluation incrémentale (DISCOVER)
+## 9. Incremental evaluation (DISCOVER)
 
-Même principe que la collecte : l'état est suivi **article par article** (jamais par horodatage de dernière exécution), donc une exécution
-interrompue (Ctrl+C, panne d'Ollama, arrêt de l'application) reprend exactement où elle s'était arrêtée.
+Same principle as collection: state is tracked **article by article** (never by last-run timestamp), so an interrupted run (Ctrl+C, Ollama outage, app shutdown) resumes exactly where it left off.
 
-| Un article est évalué si... | Sinon |
+| An article is evaluated if... | Otherwise |
 |---|---|
-| il est récent (fenêtre de fraîcheur), représentant de son sujet, non écarté par le préfiltre | il reste dans FEED, jamais perdu |
-| et n'a pas d'évaluation à jour : nouveau, texte corrigé (`input_hash`), modèle / prompt / profil modifié | rien n'est rappelé : zéro appel au modèle |
+| it is recent (freshness window), the representative of its topic, and not rejected by the prefilter | it stays in FEED, never lost |
+| and has no up-to-date evaluation: new, corrected text (`input_hash`), or changed model / prompt / profile | nothing is called: zero model calls |
 
-Modèle de données ajouté (migration 0003) : `ai_evaluations.input_hash`, `pipeline_runs.articles_to_evaluate` et `note`, et la vue
-`v_article_effective` v2 (décision manuelle > IA ; « pas pertinent » retire aussi de DAILY ; colonnes `evaluated_at` et
-`override_updated_at` pour l'historique des sélections).
+Data model added (migration 0003): `ai_evaluations.input_hash`, `pipeline_runs.articles_to_evaluate` and `note`, and view `v_article_effective` v2 (manual override > AI; "not relevant" also removes from DAILY; `evaluated_at` and `override_updated_at` columns for selection history).
 
-Chaîne d'une exécution : collecte (facultative) → préfiltre → seuils → évaluation article par article (progression écrite dans
-`pipeline_runs`) → clôture. Après une collecte réussie, une évaluation impossible est une remarque, pas un échec.
+Run pipeline: collection (optional) → prefilter → thresholds → article-by-article evaluation (progress written to `pipeline_runs`) → finalize. After a successful collection, an unavailable evaluation is recorded as a note, not a failure.

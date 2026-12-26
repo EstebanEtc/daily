@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Lance une collecte : télécharge les flux des sources actives et enregistre les articles.
+"""Run a fetch: download feeds from active sources and store articles.
 
-Prépare aussi la base si besoin (migrations, catégories, sources initiales).
+Also prepares the database if needed (migrations, categories, initial sources).
 
-Usage (environnement virtuel actif) :
+Usage (virtual environment active):
     python scripts/collect.py
 """
 import sys
@@ -29,27 +29,27 @@ def main() -> int:
     sources = load_sources()
     added = sync_sources(connection, sources["folders"], sources["sources"])
     if added:
-        print(f"{added} source(s) initiale(s) ajoutée(s).")
+        print(f"{added} initial source(s) added.")
 
     with make_client(settings["collector"]) as client:
         report = collect_all(connection, client, settings)
 
-    print(f"\nCollecte n°{report.run_id}\n")
+    print(f"\nRun #{report.run_id}\n")
     for item in report.sources:
         counts = (
-            f"+{item.stats.created} nouveaux"
-            + (f", {item.stats.updated} mis à jour" if item.stats.updated else "")
-            + (f", {item.stats.linked} liés" if item.stats.linked else "")
-            + (f", {item.stats.clustered} regroupés" if item.stats.clustered else "")
-            + f" ({item.entries} entrées)"
+            f"+{item.stats.created} new"
+            + (f", {item.stats.updated} updated" if item.stats.updated else "")
+            + (f", {item.stats.linked} linked" if item.stats.linked else "")
+            + (f", {item.stats.clustered} clustered" if item.stats.clustered else "")
+            + f" ({item.entries} entries)"
         )
-        detail = counts if item.status == "ok" else ("inchangé" if item.status == "not_modified" else "")
+        detail = counts if item.status == "ok" else ("unchanged" if item.status == "not_modified" else "")
         print(f" {SYMBOLS[item.status]} {item.name:<26} {detail}  {item.duration_ms / 1000:.1f} s")
         if item.message:
             print(f"     ! {item.message}")
 
     total = connection.execute("SELECT COUNT(*) FROM articles").fetchone()[0]
-    print(f"\n{report.articles_new} nouvel(s) article(s) ; {report.feeds_failed} flux en échec ; {total} articles en base.")
+    print(f"\n{report.articles_new} new article(s); {report.feeds_failed} failed feed(s); {total} articles in database.")
     return 1 if report.status == "failed" else 0
 
 

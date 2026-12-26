@@ -12,10 +12,10 @@ export interface Call {
 }
 
 export const DEFAULT_CATEGORIES: CategoryOut[] = [
-  { key: "geopolitics_diplomacy", label: "Géopolitique et diplomatie", daily_section: "world" },
-  { key: "quantum_physics", label: "Physique quantique", daily_section: "physics_mathematics" },
-  { key: "archaeology_history", label: "Archéologie et histoire", daily_section: "something_different" },
-  { key: "other", label: "Autre (hors centres d'intérêt)", daily_section: null },
+  { key: "geopolitics_diplomacy", label: "Geopolitics & diplomacy", daily_section: "world" },
+  { key: "quantum_physics", label: "Quantum physics", daily_section: "physics_mathematics" },
+  { key: "archaeology_history", label: "Archaeology & history", daily_section: "something_different" },
+  { key: "other", label: "Other (off-topic)", daily_section: null },
 ];
 
 export function defaultEvaluation(): ArticleEvaluation {
@@ -40,7 +40,7 @@ export function makeFolder(id: number, name: string, overrides: Partial<FolderOu
 export function makeArticle(id: number, sourceId = 1, overrides: Partial<ArticleOut> = {}): ArticleOut {
   const when = new Date(Date.now() - id * 3600_000).toISOString();
   return {
-    id, title: `Article ${id}`, description: `Description de l'article ${id}`, url: `https://exemple.org/${id}`,
+    id, title: `Article ${id}`, description: `Description of article ${id}`, url: `https://example.org/${id}`,
     published_at: when, first_seen_at: when, image_url: null, author: null, language: "en",
     sources: [{ id: sourceId, name: `Source ${sourceId}` }], is_read: false, is_favorite: false,
     cluster_id: null, duplicates_count: 0, ...overrides,
@@ -53,7 +53,7 @@ function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 }
 
-/** Faux serveur : mêmes routes et mêmes formes de réponse que l'API réelle (le contrat est vérifié par ailleurs). */
+/** Fake server: same routes and response shapes as the real API (contract verified separately). */
 export class FakeApi {
   articles: ArticleOut[] = [];
   folders: FolderOut[] = [];
@@ -62,7 +62,7 @@ export class FakeApi {
   evaluations: Record<number, ArticleEvaluation> = {};
   dailyIssueList: DailyIssueDetail[] = [];
   settingsData: SettingsOut = {
-    profile: "# Profil éditorial\nPhysique et géopolitique.",
+    profile: "# Editorial profile\nPhysics and geopolitics.",
     relevance_min_for_discover: 7,
     importance_min_for_daily: 7,
     max_world: 10,
@@ -83,7 +83,7 @@ export class FakeApi {
     relevance_threshold: 7,
     importance_threshold: 7,
   };
-  hidden = new Set<number>();                                   // doublons masqués par défaut
+  hidden = new Set<number>();                                   // duplicates hidden by default
   duplicates: Record<number, DuplicateOut[]> = {};
   previews: Record<string, PreviewOut | { status: number; detail: unknown }> = {};
   createConflict: { status: number; detail: unknown } | null = null;
@@ -107,7 +107,7 @@ export class FakeApi {
     return this;
   }
 
-  failOn(method: string, pattern: RegExp, status = 500, detail: unknown = "Erreur simulée", once = true): void {
+  failOn(method: string, pattern: RegExp, status = 500, detail: unknown = "Simulated error", once = true): void {
     this.failures.push({ method, pattern, status, detail, once });
   }
 
@@ -143,11 +143,11 @@ export class FakeApi {
       const article = this.find(Number(match[1]));
       return article
         ? json({ ...article, duplicates: this.duplicates[article.id] ?? [], evaluation: this.evaluationOf(article.id) })
-        : json({ detail: "article introuvable" }, 404);
+        : json({ detail: "article not found" }, 404);
     }
     if (method === "PATCH" && (match = path.match(/^\/api\/articles\/(\d+)\/state$/))) {
       const article = this.find(Number(match[1]));
-      if (!article) return json({ detail: "article introuvable" }, 404);
+      if (!article) return json({ detail: "article not found" }, 404);
       if (body.is_read !== undefined && body.is_read !== null) article.is_read = body.is_read;
       if (body.is_favorite !== undefined && body.is_favorite !== null) article.is_favorite = body.is_favorite;
       return json({ is_read: article.is_read, is_favorite: article.is_favorite });
@@ -171,19 +171,19 @@ export class FakeApi {
     if (method === "GET" && path === "/api/daily/issues") return json(this.listDailyIssues());
     if (method === "GET" && (match = path.match(/^\/api\/daily\/issues\/(\d+)$/))) {
       const issue = this.dailyIssueList.find((item) => item.id === Number(match![1]));
-      return issue ? json(this.hydrateDaily(issue)) : json({ detail: "numéro DAILY introuvable" }, 404);
+      return issue ? json(this.hydrateDaily(issue)) : json({ detail: "DAILY issue not found" }, 404);
     }
     if (method === "POST" && path === "/api/daily/generate") return this.generateDaily();
     if (method === "POST" && (match = path.match(/^\/api\/daily\/issues\/(\d+)\/export$/))) {
       const issue = this.dailyIssueList.find((item) => item.id === Number(match![1]));
-      if (!issue) return json({ detail: "numéro DAILY introuvable" }, 404);
+      if (!issue) return json({ detail: "DAILY issue not found" }, 404);
       const filename = `${issue.issue_date}.html`;
       issue.exported_path = filename;
       return json({
         configured: true,
         exported: true,
         exported_path: filename,
-        message: `Exporté vers iCloud (${filename}).`,
+        message: `Exported to iCloud (${filename}).`,
       });
     }
 
@@ -197,14 +197,14 @@ export class FakeApi {
 
     if (method === "GET" && path === "/api/folders") return json(this.folders.map((f) => this.folderOut(f)));
     if (method === "POST" && path === "/api/folders") {
-      if (this.folders.some((f) => f.name === body.name)) return json({ detail: `un dossier « ${body.name} » existe déjà` }, 409);
+      if (this.folders.some((f) => f.name === body.name)) return json({ detail: `a folder "${body.name}" already exists` }, 409);
       const folder = makeFolder(Math.max(0, ...this.folders.map((f) => f.id)) + 1, body.name);
       this.folders.push(folder);
       return json(folder, 201);
     }
     if ((match = path.match(/^\/api\/folders\/(\d+)$/))) {
       const folder = this.folders.find((f) => f.id === Number(match![1]));
-      if (!folder) return json({ detail: "dossier introuvable" }, 404);
+      if (!folder) return json({ detail: "folder not found" }, 404);
       if (method === "PATCH") {
         if (body.name) folder.name = body.name;
         return json(this.folderOut(folder));
@@ -222,7 +222,7 @@ export class FakeApi {
     }
     if (method === "POST" && path === "/api/sources/preview") {
       const preview = this.previews[body.url];
-      if (!preview) return json({ detail: "adresse inaccessible : HTTP 404" }, 502);
+      if (!preview) return json({ detail: "unreachable address: HTTP 404" }, 502);
       return "status" in preview ? json({ detail: preview.detail }, preview.status) : json(preview);
     }
     if (method === "POST" && path === "/api/sources") {
@@ -236,7 +236,7 @@ export class FakeApi {
     }
     if ((match = path.match(/^\/api\/sources\/(\d+)$/))) {
       const source = this.sources.find((s) => s.id === Number(match![1]));
-      if (!source) return json({ detail: "source introuvable" }, 404);
+      if (!source) return json({ detail: "source not found" }, 404);
       if (method === "PATCH") {
         if (body.name != null) source.name = body.name;
         if ("language" in body) source.language = body.language;
@@ -254,7 +254,7 @@ export class FakeApi {
     if (method === "POST" && path === "/api/runs/collect") {
       if (this.collect.conflictRunId !== null) {
         this.runs.set(this.collect.conflictRunId, { polled: 0, evalOnly: false, cancelled: false });
-        return json({ detail: { message: "une collecte est déjà en cours", run_id: this.collect.conflictRunId } }, 409);
+        return json({ detail: { message: "a collection is already running", run_id: this.collect.conflictRunId } }, 409);
       }
       const id = this.nextRunId++;
       this.runs.set(id, { polled: 0, evalOnly: false, cancelled: false });
@@ -267,17 +267,17 @@ export class FakeApi {
     }
     if (method === "POST" && (match = path.match(/^\/api\/runs\/(\d+)\/cancel$/))) {
       const run = this.runs.get(Number(match[1]));
-      if (!run) return json({ detail: "exécution introuvable" }, 404);
+      if (!run) return json({ detail: "run not found" }, 404);
       run.cancelled = true;
       return json({ run_id: Number(match[1]) }, 202);
     }
     if (method === "GET" && (match = path.match(/^\/api\/runs\/(\d+)$/))) return this.runOut(Number(match[1]));
     if (method === "GET" && path === "/api/health") return json({ status: "ok", schema_version: 3, collecting: false });
 
-    return json({ detail: `route non simulée : ${method} ${path}` }, 404);
+    return json({ detail: `unmocked route: ${method} ${path}` }, 404);
   }
 
-  // ------------------------------------------------------------------ données
+  // ------------------------------------------------------------------ data
 
   private find(id: number): ArticleOut | undefined {
     return this.articles.find((a) => a.id === id);
@@ -309,7 +309,7 @@ export class FakeApi {
   }
 
   private putOverride(id: number, body: any): Response {
-    if (!this.find(id)) return json({ detail: "article introuvable" }, 404);
+    if (!this.find(id)) return json({ detail: "article not found" }, 404);
     const current = this.evaluationOf(id);
     const prev: OverrideOut = current.override ?? { relevant: null, daily: null, category_key: null, updated_at: new Date().toISOString() };
     const next: OverrideOut = {
@@ -319,7 +319,7 @@ export class FakeApi {
       updated_at: new Date().toISOString(),
     };
     if (next.relevant === false && next.daily === true) {
-      return json({ detail: "un article ne peut pas être « important » sans être « pertinent »" }, 422);
+      return json({ detail: 'an article cannot be marked "important" without being "relevant"' }, 422);
     }
     const allNull = next.relevant === null && next.daily === null && next.category_key === null;
     const updated = this.recomputeEffective({ ...current, override: allNull ? null : next });
@@ -328,7 +328,7 @@ export class FakeApi {
   }
 
   private deleteOverride(id: number): Response {
-    if (!this.find(id)) return json({ detail: "article introuvable" }, 404);
+    if (!this.find(id)) return json({ detail: "article not found" }, 404);
     const current = this.evaluationOf(id);
     const updated = this.recomputeEffective({ ...current, override: null });
     this.evaluations[id] = updated;
@@ -337,9 +337,9 @@ export class FakeApi {
 
   private reevaluate(id: number): Response {
     const article = this.find(id);
-    if (!article) return json({ detail: "article introuvable" }, 404);
+    if (!article) return json({ detail: "article not found" }, 404);
     if (!this.aiStatusData.ollama.reachable || !this.aiStatusData.ollama.model_installed) {
-      return json({ detail: this.aiStatusData.ollama.error ?? "modèle indisponible" }, 503);
+      return json({ detail: this.aiStatusData.ollama.error ?? "model unavailable" }, 503);
     }
     const current = this.evaluationOf(id);
     const updated = this.recomputeEffective({
@@ -350,7 +350,7 @@ export class FakeApi {
         importance_score: 5,
         relevant: true,
         daily: false,
-        reason: "Réévaluation simulée.",
+        reason: "Simulated re-evaluation.",
         model: this.aiStatusData.ollama.model,
         prompt_version: "evaluate_v0:abc",
         evaluated_at: new Date().toISOString(),
@@ -444,7 +444,7 @@ export class FakeApi {
       .filter((c) => counts.has(c.key))
       .map((c) => ({ key: c.key, label: c.label, daily_section: c.daily_section, count: counts.get(c.key)! }));
     if (counts.has(null)) {
-      out.push({ key: null as unknown as string, label: "Sans catégorie", daily_section: null, count: counts.get(null)! });
+      out.push({ key: null as unknown as string, label: "Uncategorized", daily_section: null, count: counts.get(null)! });
     }
     return out;
   }
@@ -493,7 +493,7 @@ export class FakeApi {
   private generateDaily(): Response {
     const picked = this.articles.filter((a) => !this.hidden.has(a.id) && this.evaluationOf(a.id).daily);
     if (picked.length === 0) {
-      return json({ created: false, issue: null, message: "Aucun article retenu pour DAILY aujourd'hui." });
+      return json({ created: false, issue: null, message: "No articles selected for DAILY today." });
     }
     const today = new Date().toISOString().slice(0, 10);
     const revision = Math.max(0, ...this.dailyIssueList.filter((i) => i.issue_date === today).map((i) => i.revision)) + 1;
@@ -524,7 +524,7 @@ export class FakeApi {
         is_favorite: article.is_favorite,
         section: secKey,
         rank: group.items.length + 1,
-        reason_snapshot: ev.ai?.reason ?? "Sélectionné manuellement pour DAILY.",
+        reason_snapshot: ev.ai?.reason ?? "Manually selected for DAILY.",
         category_key: ev.category_key,
         category_label: ev.category_label,
       });
@@ -542,7 +542,7 @@ export class FakeApi {
     return json({
       created: true,
       issue: this.hydrateDaily(issue),
-      message: `Récap du ${today}${revision > 1 ? ` (révision ${revision})` : ""} généré.`,
+      message: `Recap for ${today}${revision > 1 ? ` (revision ${revision})` : ""} generated.`,
     });
   }
 
@@ -582,7 +582,7 @@ export class FakeApi {
 
   private runOut(id: number): Response {
     const run = this.runs.get(id);
-    if (!run) return json({ detail: "collecte introuvable" }, 404);
+    if (!run) return json({ detail: "run not found" }, 404);
     run.polled += 1;
     const done = run.cancelled || run.polled > this.collect.polls;
     if (done && run.polled === this.collect.polls + 1) this.collect.onFinish();

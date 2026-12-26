@@ -1,4 +1,4 @@
-"""Orchestration de la collecte : parcourt les sources actives, journalise chaque résultat."""
+"""Collection orchestration: iterates over active sources and logs each result."""
 from __future__ import annotations
 
 import sqlite3
@@ -20,9 +20,9 @@ class SourceReport:
     name: str
     status: str                      # "ok" | "not_modified" | "error"
     http_status: int | None = None
-    entries: int = 0                 # entrées lues dans le flux
+    entries: int = 0                 # entries read from the feed
     stats: StoreStats = field(default_factory=StoreStats)
-    message: str | None = None       # erreur, ou avertissement si status == "ok"
+    message: str | None = None       # error, or warning when status == "ok"
     duration_ms: int = 0
 
 
@@ -74,17 +74,17 @@ def _collect_source(
             notes = [parsed.warning] if parsed.warning else []
             if parsed.skipped:
                 detail = ", ".join(f"{count} {reason}" for reason, count in parsed.skipped.items())
-                notes.append(f"entrées ignorées : {detail}")
+                notes.append(f"skipped entries: {detail}")
             report.message = "; ".join(notes) or None
         except FeedParseError as error:
             report.status, report.message = "error", str(error)
         except sqlite3.Error as error:
             connection.rollback()
-            report.status, report.message = "error", f"erreur base de données : {error}"
+            report.status, report.message = "error", f"database error: {error}"
             report.stats = StoreStats()
 
-    # État de la source. ETag/Last-Modified ne sont mémorisés que si le flux a été entièrement
-    # traité : sinon, le prochain passage recevrait un 304 et l'on raterait des articles.
+    # Source state. ETag/Last-Modified are saved only when the feed was fully processed:
+    # otherwise the next fetch would get a 304 and miss articles.
     if report.status == "error":
         connection.execute(
             "UPDATE sources SET last_fetched_at = ?, last_status = 'error',"
@@ -116,7 +116,7 @@ def _collect_source(
 
 
 def select_sources(connection: sqlite3.Connection, source_ids: list[int] | None = None) -> list[sqlite3.Row]:
-    """Sources à collecter : actives et non archivées, éventuellement limitées à ``source_ids``."""
+    """Sources to collect: active and non-archived, optionally limited to ``source_ids``."""
     sources = connection.execute(
         "SELECT * FROM sources WHERE is_active = 1 AND archived_at IS NULL ORDER BY id"
     ).fetchall()
@@ -127,7 +127,7 @@ def select_sources(connection: sqlite3.Connection, source_ids: list[int] | None 
 
 
 def create_run(connection: sqlite3.Connection, triggered_by: str = "manual", source_ids: list[int] | None = None) -> int:
-    """Crée la ligne ``pipeline_runs`` d'une collecte (permet de connaître l'identifiant avant de démarrer)."""
+    """Create the ``pipeline_runs`` row for a run (exposes the run ID before starting)."""
     run_id = connection.execute(
         "INSERT INTO pipeline_runs (triggered_by, stage, feeds_total) VALUES (?, 'collect', ?)",
         (triggered_by, len(select_sources(connection, source_ids))),
@@ -146,12 +146,12 @@ def collect_all(
     source_ids: list[int] | None = None,
     finalize: bool = True,
 ) -> CollectReport:
-    """Collecte les sources actives (non archivées) et enregistre le run dans ``pipeline_runs``.
+    """Collect active (non-archived) sources and record the run in ``pipeline_runs``.
 
-    Chaque source est isolée : l'échec de l'une n'empêche pas les autres. Le run est « failed »
-    uniquement si TOUTES les sources ont échoué. ``run_id`` : run déjà créé par ``create_run`` (sinon créé ici) ;
-    ``source_ids`` : limite la collecte à ces sources. ``finalize=False`` : n'écrit pas le statut final (une
-    évaluation suit dans la même exécution et c'est l'appelant qui la clôt).
+    Each source is isolated: one failure does not stop the others. The run is marked
+    ``failed`` only if ALL sources failed. ``run_id``: existing run created by ``create_run``
+    (otherwise created here); ``source_ids``: limit collection to these sources;
+    ``finalize=False``: leave the run open (when evaluation follows in the same run).
     """
     sources = select_sources(connection, source_ids)
     if run_id is None:
@@ -161,7 +161,7 @@ def collect_all(
     try:
         for source in sources:
             reports.append(_collect_source(connection, client, source, settings, run_id, sleep))
-    except Exception as error:  # bug inattendu : on garde une trace dans le run avant de remonter l'erreur
+    except Exception as error:  # unexpected bug: record it in the run before re-raising
         connection.rollback()
         connection.execute(
             "UPDATE pipeline_runs SET status = 'failed', finished_at = ?, error = ? WHERE id = ?",
@@ -179,7 +179,7 @@ def collect_all(
             " articles_new = ?, error = ? WHERE id = ?",
             (
                 summary.status, utc_now_iso(), summary.feeds_failed, summary.articles_new,
-                "toutes les sources ont échoué" if summary.status == "failed" else None, run_id,
+                "all sources failed" if summary.status == "failed" else None, run_id,
             ),
         )
     else:

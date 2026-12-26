@@ -1,11 +1,11 @@
-"""Construction des messages envoyés au modèle.
+"""Build messages sent to the model.
 
-Règle de sécurité : le contenu d'un article est une donnée non fiable. Il est placé dans un bloc
-délimité dans le message utilisateur, jamais dans les consignes, et les marqueurs de délimitation
-y sont neutralisés pour qu'un article ne puisse pas « sortir » de son bloc.
+Security rule: article content is untrusted data. It is placed inside a delimited block in the
+user message, never in the instructions, and delimiter tags inside it are neutralized so an article
+cannot break out of its block.
 
-Le nettoyage appliqué ici ne concerne QUE ce qui est envoyé au modèle : le titre et la description
-affichés à l'utilisateur restent ceux de la source.
+Cleaning applied here affects ONLY what is sent to the model: the title and description displayed
+to the user remain verbatim from the source.
 """
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from pathlib import Path
 
 MAX_DESCRIPTION_CHARS = 1200
 
-# Parasites répétitifs ajoutés par certains flux autour de la vraie description.
+# Repetitive boilerplate added by some feeds around the real description.
 _BOILERPLATE_PATTERNS = (
     re.compile(r"^\s*Nature, Published online: [^;]{3,40}; doi:\S+\s*"),
     re.compile(r"\s*The post .{0,300}? appeared first on .{0,100}$", re.DOTALL),
@@ -27,7 +27,7 @@ def load_text(path: Path) -> str:
 
 
 def clean_description_for_prompt(description: str | None, max_chars: int = MAX_DESCRIPTION_CHARS) -> str:
-    """Retire les préfixes/suffixes parasites des flux et borne la longueur (envoi au modèle uniquement)."""
+    """Strip boilerplate prefixes/suffixes from feeds and cap length (prompt input only)."""
     text = description or ""
     for pattern in _BOILERPLATE_PATTERNS:
         text = pattern.sub("", text)
@@ -36,46 +36,46 @@ def clean_description_for_prompt(description: str | None, max_chars: int = MAX_D
 
 
 def neutralize_delimiters(text: str) -> str:
-    """Supprime toute balise <article> ou </article> du texte non fiable."""
-    return _DELIMITER.sub("[balise retirée]", text)
+    """Remove any <article> or </article> tag from untrusted text."""
+    return _DELIMITER.sub("[tag removed]", text)
 
 
 def scale_description(scale_max: int) -> str:
     if scale_max == 10:
         return (
-            "Les deux scores sont des entiers de 0 à 10.\n"
-            "- relevance_score : 0-2 = hors sujet ou à écarter ; 3-5 = intérêt faible ; 6-7 = intéressant ; "
-            "8-10 = très pertinent.\n"
-            "- importance_score : 0-4 = ordinaire ; 5-7 = notable mais pas essentiel ; 8-10 = à lire dans le "
-            "briefing du matin. Réserve 8 et plus aux informations réellement marquantes."
+            "Both scores are integers from 0 to 10.\n"
+            "- relevance_score: 0-2 = off-topic or dismiss; 3-5 = low interest; 6-7 = interesting; "
+            "8-10 = highly relevant.\n"
+            "- importance_score: 0-4 = routine; 5-7 = notable but not essential; 8-10 = must-read for the "
+            "morning briefing. Reserve 8 and above for genuinely major news."
         )
     if scale_max == 3:
         return (
-            "Les deux scores sont des entiers de 0 à 3.\n"
-            "- relevance_score : 0 = hors sujet ; 1 = intérêt faible ; 2 = intéressant ; 3 = très pertinent.\n"
-            "- importance_score : 0 = ordinaire ; 1 = notable mais mineur ; 2 = important ; 3 = essentiel, à lire "
-            "dans le briefing du matin. Réserve 3 aux informations réellement marquantes."
+            "Both scores are integers from 0 to 3.\n"
+            "- relevance_score: 0 = off-topic; 1 = low interest; 2 = interesting; 3 = highly relevant.\n"
+            "- importance_score: 0 = routine; 1 = notable but minor; 2 = important; 3 = essential, must-read "
+            "for the morning briefing. Reserve 3 for genuinely major news."
         )
-    raise ValueError(f"échelle non prévue : 0-{scale_max}")
+    raise ValueError(f"unsupported scale: 0-{scale_max}")
 
 
 def format_categories(categories: list[dict]) -> str:
     return "\n".join(
-        f"- {item['key']} : {item['label']}"
-        + (f" (rubrique {item['daily_section']})" if item.get("daily_section") else " (aucune rubrique)")
+        f"- {item['key']}: {item['label']}"
+        + (f" (section {item['daily_section']})" if item.get("daily_section") else " (no section)")
         for item in categories
     )
 
 
 def format_article_block(article: dict) -> str:
-    """Bloc <article> contenant les seules données de l'article (titre, source, date, description)."""
+    """<article> block containing only the article data (title, source, date, description)."""
     description = neutralize_delimiters(clean_description_for_prompt(article.get("description")))
     lines = [
         "<article>",
-        f"Titre : {neutralize_delimiters(article['title'])}",
-        f"Source : {neutralize_delimiters(article.get('source_name') or 'inconnue')}",
-        f"Date : {article.get('published_at') or 'inconnue'}",
-        f"Description : {description or '(aucune)'}",
+        f"Title: {neutralize_delimiters(article['title'])}",
+        f"Source: {neutralize_delimiters(article.get('source_name') or 'unknown')}",
+        f"Date: {article.get('published_at') or 'unknown'}",
+        f"Description: {description or '(none)'}",
         "</article>",
     ]
     return "\n".join(lines)
@@ -84,15 +84,15 @@ def format_article_block(article: dict) -> str:
 def build_messages(
     template: str, profile: str, categories: list[dict], article: dict, scale_max: int = 10
 ) -> list[dict]:
-    """Messages (système + utilisateur) pour évaluer un article."""
+    """Messages (system + user) to evaluate an article."""
     system = (
         template.replace("{{scale_description}}", scale_description(scale_max))
         .replace("{{profile}}", profile.strip())
         .replace("{{categories}}", format_categories(categories))
     )
     if "{{" in system:
-        raise ValueError("le gabarit de prompt contient un paramètre non résolu")
+        raise ValueError("prompt template contains an unresolved placeholder")
     return [
         {"role": "system", "content": system},
-        {"role": "user", "content": "Évalue l'article suivant.\n\n" + format_article_block(article)},
+        {"role": "user", "content": "Evaluate the following article.\n\n" + format_article_block(article)},
     ]
