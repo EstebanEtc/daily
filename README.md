@@ -16,7 +16,7 @@ Prérequis :
 - **Ollama** (lancé en local) avec un modèle compatible sortie JSON structurée (`gemma4:e4b` par défaut — voir [Choix du modèle IA local](#choix-du-modèle-ia-local-ollama))
 
 ```bash
-git clone https://github.com/<votre-compte>/daily.git
+git clone https://github.com/EstebanEtc/daily.git
 cd daily
 
 python3.12 -m venv .venv          # une seule fois
