@@ -306,7 +306,10 @@ export default function App({ pollIntervalMs = 1000, searchDebounceMs = 300 }: A
         <button type="button" className="menu" aria-label="Ouvrir le menu" aria-expanded={drawerOpen} onClick={() => setDrawerOpen(!drawerOpen)}>
           ☰
         </button>
-        <span className="brand">DAILY</span>
+        <span className="brand">
+          <img className="brand-logo" src="/logo.png" alt="" width={28} height={28} />
+          <span>DAILY</span>
+        </span>
       </header>
 
       <Sidebar

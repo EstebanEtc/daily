@@ -471,13 +471,13 @@ describe("contenu des flux = données non fiables", () => {
     await user.click(await item(/Titre piégé/));
     expect(screen.getByRole("heading", { level: 1, name: /Titre piégé/ }).textContent).toBe("<img src=x onerror=alert(1)> Titre piégé");
     expect(screen.getByText(/<script>alert\('xss'\)<\/script> texte <b>gras<\/b>/)).toBeInTheDocument();
-    expect(document.querySelector("img, script:not([src]) , b, i")).toBeNull();
+    expect(document.querySelector("img:not(.brand-logo), script:not([src]), b, i")).toBeNull();
   });
 
   it("refuse d'ouvrir une adresse qui n'est pas http(s) et n'affiche pas l'image", async () => {
     const { api, user } = setup(hostile);
     await user.click(await item(/Titre piégé/));
-    expect(document.querySelector("img")).toBeNull();
+    expect(document.querySelector("img:not(.brand-logo)")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Ouvrir l'article" }));
     expect(window.open).not.toHaveBeenCalled();
     expect(await screen.findByText("L'adresse de cet article n'est pas valide.")).toBeInTheDocument();

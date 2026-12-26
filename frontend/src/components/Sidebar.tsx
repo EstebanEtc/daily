@@ -59,7 +59,10 @@ export function Sidebar({
 
   return (
     <aside className="sidebar" data-open={open} aria-label="Navigation">
-      <div className="brand">DAILY</div>
+      <div className="brand">
+        <img className="brand-logo" src="/logo.png" alt="" width={44} height={44} />
+        <span>DAILY</span>
+      </div>
 
       <div className="refresh-row">
         <button type="button" className="refresh" onClick={onRefresh} disabled={running}>
